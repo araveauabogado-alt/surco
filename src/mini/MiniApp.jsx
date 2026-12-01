@@ -12,6 +12,12 @@ const CLOSE = 'M18 6L6 18M6 6l12 12';
 const BAR = 'M3 12h18';
 const CARD = 'M4 4h16v16H4z';
 
+// La ventana se escala entera con el ancho, pero el texto cambia mucho menos:
+// al achicar casi no baja (para que siga legible) y al agrandar crece con suavidad.
+function textScale(k) {
+  return k < 1 ? 1 - (1 - k) * 0.25 : 1 + (k - 1) * 0.45;
+}
+
 export default function MiniApp({ api, boot }) {
   const { state, settings } = useShared(api, boot);
   const t = state?.track;
@@ -79,17 +85,19 @@ export default function MiniApp({ api, boot }) {
   }
 
   return (
-    <div className="mini mini-card" style={{ background: tint, width: 320, height: 566, zoom }}>
+    <div className="mini mini-card" style={{ background: tint, width: 320, height: 566, zoom, '--tf': textScale(zoom) / zoom }}>
       {tools}
-      <div className="mini-cover big">{cover ? <img src={cover} alt="" /> : <Disc size={48} />}</div>
-      <div className="mini-text" style={{ padding: '16px 20px 4px' }}>
-        <div className="mini-t1" style={{ fontSize: 17 }}>{t?.title || 'Nada sonando'}</div>
-        <div className="mini-t2" style={{ fontSize: 13 }}>{t?.artist || ''}</div>
-        {albumLine && <div className="mini-t3">{albumLine}</div>}
+      <div className="mini-coverbox">
+        <div className="mini-cover big">{cover ? <img src={cover} alt="" /> : <Disc size={48} />}</div>
+      </div>
+      <div className="mini-text" style={{ padding: '14px 20px 2px' }}>
+        <div className="mini-t1 tf" style={{ '--fs': '17px' }}>{t?.title || 'Nada sonando'}</div>
+        <div className="mini-t2 tf" style={{ '--fs': '13px' }}>{t?.artist || ''}</div>
+        {albumLine && <div className="mini-t3 tf" style={{ '--fs': '12.5px' }}>{albumLine}</div>}
       </div>
       <div style={{ padding: '8px 20px 0' }}>
         <input className="range mini-range" type="range" min="0" max={state?.duration || 0} step="0.5" value={state?.time || 0} style={{ '--p': pct + '%' }} onChange={(e) => cmd('seek', { value: Number(e.target.value) })} aria-label="Posición" />
-        <div className="mini-times">
+        <div className="mini-times tf" style={{ '--fs': '11.5px' }}>
           <button className="mini-time" onClick={toggleTime} title="Tocar para alternar transcurrido / restante" aria-label={remaining ? 'Tiempo restante; tocar para ver el transcurrido' : 'Tiempo transcurrido; tocar para ver el restante'}>{elapsedText}</button>
           <span>{fmtTime(state?.duration)}</span>
         </div>
@@ -99,7 +107,7 @@ export default function MiniApp({ api, boot }) {
         <PlayBtn size={54} />
         <button className="mini-ic big" onClick={() => cmd('next')} aria-label="Siguiente" disabled={!t}><Next /></button>
       </div>
-      <div className="mini-foot">
+      <div className="mini-foot tf" style={{ '--fs': '11px' }}>
         <span>{t?.format || ''}</span>
       </div>
     </div>

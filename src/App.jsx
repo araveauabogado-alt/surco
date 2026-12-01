@@ -59,7 +59,7 @@ export default function App({ api, boot }) {
   }, [api]);
 
   const tracksById = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
-  const player = usePlayer(tracksById, settings, saveSettings, (id) => api.addPlay(id));
+  const player = usePlayer(tracksById, settings, saveSettings, (id) => api.addPlay(id), api);
 
   // Publica el estado para el reproductor mini y la bandeja.
   const publish = useRef(null);

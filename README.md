@@ -8,7 +8,7 @@ reorganiza los archivos según un patrón, con vista previa y deshacer.
 
 - **Biblioteca**: vigila una o varias carpetas y detecta en vivo archivos nuevos, movidos o borrados. La primera lectura procesa todo; las siguientes solo lo que cambió.
 - **Álbumes y artistas**: cuadrícula con carátulas (incrustadas o `cover.jpg` / `folder.jpg`), orden por recientes, A–Z, artista o año, y filtro Hi-Res.
-- **Reproducción**: cola, aleatorio, repetir, búsqueda en la pista, volumen, ReplayGain (por pista o álbum) y teclas multimedia de Windows.
+- **Reproducción sin silencios (gapless)**: ffmpeg decodifica en el proceso principal y un AudioWorklet reproduce desde una cola continua; la pista siguiente se prepara antes de que termine la actual y se descarta el relleno de los codificadores MP3/AAC. Cola, aleatorio, repetir, búsqueda en la pista, volumen, ReplayGain (por pista o álbum) y teclas multimedia de Windows.
   FLAC, MP3, AAC, OGG/Opus y WAV se reproducen directo. ALAC, WMA, APE y WavPack se convierten a FLAC al vuelo con ffmpeg (se instala solo con `npm install`; si falla, se usa el ffmpeg del sistema).
 - **Edición masiva**: selecciona con clic, Ctrl+clic o Mayús+clic. Los campos con valores distintos muestran “(varios valores)” y solo se escribe lo que cambias. Incluye numerar pistas, título desde el nombre de archivo, capitalizar y poner o quitar carátula.
 - **Organizar archivos**: dos modos.

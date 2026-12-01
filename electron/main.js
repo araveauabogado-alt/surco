@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, screen, shell, systemPreferences, Tray, utilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, protocol, screen, shell, systemPreferences, Tray, utilityProcess } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -10,6 +10,7 @@ import { Organizer, plan, planFolders } from './organize.js';
 import { Settings, dailyBackup, readJsonSafe, writeJson } from './store.js';
 import { Thumbs } from './thumbs.js';
 import { Logger } from './logger.js';
+import { DecodeStream } from './decoder.js';
 import { MusicBrainz, changesFor, groupAlbums as groupForAutofill, listUndo, missingOf, proposeFor, proposeLocal, saveUndo } from './autofill.js';
 import { Transcoder, needsTranscode } from './transcode.js';
 import { FingerprintCache } from './fingerprint.js';
@@ -45,6 +46,54 @@ let rescanQueued = false;
 let mb;
 let autofillJob = null;
 const proposals = new Map(); // id de álbum → propuesta vigente
+let enginePort = null;
+const decoders = new Map(); // gen → DecodeStream
+
+// Motor de reproducción: la ventana pide pistas por un MessagePort y recibe PCM.
+function connectEngine(sender) {
+  if (enginePort) {
+    enginePort.close();
+    for (const d of decoders.values()) d.close();
+    decoders.clear();
+  }
+  const { port1, port2 } = new MessageChannelMain();
+  enginePort = port1;
+  const post = (m) => {
+    try {
+      port1.postMessage(m);
+    } catch {}
+  };
+  port1.on('message', ({ data: m }) => {
+    if (m.type === 'open') {
+      const file = byId.get(m.trackId);
+      if (!file) return post({ type: 'error', gen: m.gen, message: 'La pista ya no está en la biblioteca.' });
+      const d = new DecodeStream({
+        file,
+        start: m.start,
+        rate: m.rate,
+        onChunk: (buf) => post({ type: 'pcm', gen: m.gen, buf }),
+        onEnd: ({ frames }) => {
+          decoders.delete(m.gen);
+          post({ type: 'end', gen: m.gen, frames });
+        },
+        onError: (err) => {
+          decoders.delete(m.gen);
+          log.warn('No se pudo reproducir', file, err);
+          post({ type: 'error', gen: m.gen, message: 'No se pudo reproducir este archivo.' });
+        }
+      });
+      decoders.set(m.gen, d);
+      d.more(m.frames || m.rate * 2);
+      d.open().catch((e) => d.onError(e));
+    } else if (m.type === 'more') decoders.get(m.gen)?.more(m.frames);
+    else if (m.type === 'close') {
+      decoders.get(m.gen)?.close();
+      decoders.delete(m.gen);
+    }
+  });
+  port1.start();
+  sender.postMessage('engine:port', null, [port2]);
+}
 const recentlyWritten = new Map(); // rutas que escribió la propia app → no reaccionar a su evento
 
 const MIME = { '.flac': 'audio/flac', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.aiff': 'audio/aiff', '.aif': 'audio/aiff', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -284,6 +333,7 @@ function registerIpc() {
     state: lastState,
     libInfo: { loadSource: library.loadSource, savedAt: library.lastSave ? new Date(library.lastSave).toISOString() : null, dataDir: app.getPath('userData') }
   }));
+  ipcMain.on('engine:connect', (e) => connectEngine(e.sender));
   ipcMain.on('log', (_e, level, msg) => log.write(level === 'error' ? 'error' : 'info', '[ventana]', String(msg).slice(0, 4000)));
 
   ipcMain.handle('settings:set', async (_e, patch) => {

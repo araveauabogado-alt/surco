@@ -6,7 +6,12 @@ const on = (channel) => (cb) => {
   return () => ipcRenderer.removeListener(channel, h);
 };
 
+// El puerto del motor de audio se pasa a la página con window.postMessage
+// (un MessagePort no puede cruzar contextBridge directamente).
+ipcRenderer.on('engine:port', (e) => window.postMessage('surco:engine-port', '*', e.ports));
+
 contextBridge.exposeInMainWorld('surco', {
+  engineConnect: () => ipcRenderer.send('engine:connect'),
   init: () => ipcRenderer.invoke('init'),
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
   addFolder: () => ipcRenderer.invoke('folders:add'),
