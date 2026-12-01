@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import chokidar from 'chokidar';
 import { Library, isAudio } from './library.js';
 import { writeMany } from './tags.js';
-import { Organizer, plan } from './organize.js';
+import { Organizer, plan, planFolders } from './organize.js';
 import { Settings } from './store.js';
 import { Transcoder, needsTranscode } from './transcode.js';
 import { FingerprintCache } from './fingerprint.js';
@@ -211,15 +211,22 @@ function registerIpc() {
     return res;
   });
 
-  ipcMain.handle('organize:plan', (_e, { pattern, ids }) => {
-    const moves = plan(tracksByIds(ids), pattern, rootOfFactory());
-    return moves
-      .map((m) => ({ from: m.from, to: m.to, fromRel: path.relative(m.root, m.from), toRel: path.relative(m.root, m.to) }))
-      .sort((a, b) => a.toRel.localeCompare(b.toRel, 'es', { numeric: true }));
+  // mode "folders": solo carpetas "Artista del álbum - Álbum"; mode "pattern": patrón completo.
+  const makePlan = ({ mode, pattern, ids, renameFiles }) => {
+    if (mode === 'pattern') return { moves: plan(tracksByIds(ids), pattern, rootOfFactory()), skipped: [] };
+    return planFolders(tracksByIds(ids), rootOfFactory(), { renameFiles, allTracks: library.snapshot(), exists: (p) => fs.existsSync(p) });
+  };
+
+  ipcMain.handle('organize:plan', (_e, opts) => {
+    const { moves, skipped } = makePlan(opts);
+    const rows = moves
+      .map((m) => ({ from: m.from, to: m.to, fromRel: path.relative(m.root, m.from), toRel: path.relative(m.root, m.to), isDir: m.kind === 'dir', count: m.tracks?.length || 1 }))
+      .sort((a, b) => b.isDir - a.isDir || a.toRel.localeCompare(b.toRel, 'es', { numeric: true }));
+    return { rows, files: moves.reduce((n, m) => n + (m.tracks?.length || 1), 0), skipped: skipped.length };
   });
 
-  ipcMain.handle('organize:apply', async (_e, { pattern, ids }) => {
-    const moves = plan(tracksByIds(ids), pattern, rootOfFactory());
+  ipcMain.handle('organize:apply', async (_e, opts) => {
+    const { moves } = makePlan(opts);
     if (watcher) await watcher.close();
     watcher = null;
     try {

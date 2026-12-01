@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import EditPanel from './EditPanel.jsx';
-import { isIncomplete, nf } from '../util.js';
+import { VARIOUS, isIncomplete, nf } from '../util.js';
 
 const ROW = 36;
 const COLS = [
   ['trackNo', '#'],
   ['title', 'Título'],
   ['artist', 'Artista'],
+  ['albumArtist', 'Art. del álbum'],
   ['album', 'Álbum'],
   ['year', 'Año'],
   ['genre', 'Género'],
@@ -14,7 +15,10 @@ const COLS = [
 ];
 
 export default function Tracks({ tracks, selection, setSelection, onSave, pickImage, play }) {
-  const [onlyIncomplete, setOnlyIncomplete] = useState(false);
+  const [filter, setFilter] = useState('all'); // all | incomplete | va
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const needsVA = (t) => !t.albumArtist && (t.inferredVA || t.compilation);
+  const onlyIncomplete = filter === 'incomplete';
   const [sort, setSort] = useState({ key: 'album', dir: 1 });
   const [scroll, setScroll] = useState(0);
   const [height, setHeight] = useState(600);
@@ -22,7 +26,7 @@ export default function Tracks({ tracks, selection, setSelection, onSave, pickIm
   const anchor = useRef(null);
 
   const rows = useMemo(() => {
-    const l = onlyIncomplete ? tracks.filter(isIncomplete) : tracks;
+    const l = filter === 'incomplete' ? tracks.filter(isIncomplete) : filter === 'va' ? tracks.filter(needsVA) : tracks;
     const k = sort.key;
     const val = (t) => (k === 'album' ? `${(t.albumArtist || t.artist || '').toLowerCase()}\u0000${(t.album || '').toLowerCase()}\u0000${String(t.discNo || 1).padStart(3, '0')}${String(t.trackNo || 999).padStart(4, '0')}` : t[k]);
     return [...l].sort((a, b) => {
@@ -30,7 +34,7 @@ export default function Tracks({ tracks, selection, setSelection, onSave, pickIm
       if (typeof A === 'number' || typeof B === 'number') return ((A || 0) - (B || 0)) * sort.dir;
       return String(A || '').localeCompare(String(B || ''), 'es', { numeric: true }) * sort.dir;
     });
-  }, [tracks, onlyIncomplete, sort]);
+  }, [tracks, filter, sort]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = body.current;
@@ -72,8 +76,24 @@ export default function Tracks({ tracks, selection, setSelection, onSave, pickIm
     <div className="editlayout">
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="chips" style={{ alignItems: 'center' }}>
-          <button className={`chip ${!onlyIncomplete ? 'on' : ''}`} onClick={() => setOnlyIncomplete(false)}>Todas ({nf.format(tracks.length)})</button>
-          <button className={`chip ${onlyIncomplete ? 'on' : ''}`} onClick={() => setOnlyIncomplete(true)}>Con datos incompletos ({nf.format(tracks.filter(isIncomplete).length)})</button>
+          <button className={`chip ${filter === 'all' ? 'on' : ''}`} onClick={() => setFilter('all')}>Todas ({nf.format(tracks.length)})</button>
+          <button className={`chip ${filter === 'incomplete' ? 'on' : ''}`} onClick={() => setFilter('incomplete')}>Con datos incompletos ({nf.format(tracks.filter(isIncomplete).length)})</button>
+          <button className={`chip ${filter === 'va' ? 'on' : ''}`} onClick={() => setFilter('va')} title="Álbumes que mezclan artistas pero no tienen «Artista del álbum»">
+            Compilaciones sin artista del álbum ({nf.format(tracks.filter(needsVA).length)})
+          </button>
+          {filter === 'va' && rows.length > 0 && (
+            <button
+              className="btn small primary"
+              disabled={bulkBusy}
+              onClick={async () => {
+                setBulkBusy(true);
+                await onSave(rows.map((t) => ({ id: t.id, changes: { albumArtist: VARIOUS, compilation: '1' } })), undefined);
+                setBulkBusy(false);
+              }}
+            >
+              {bulkBusy ? 'Guardando…' : `Marcar las ${nf.format(rows.length)} como «${VARIOUS}»`}
+            </button>
+          )}
           <span className="dim" style={{ marginLeft: 'auto' }}>Clic, Ctrl+clic y Mayús+clic para seleccionar · doble clic reproduce</span>
         </div>
         <div className="tablewrap">
@@ -89,7 +109,7 @@ export default function Tracks({ tracks, selection, setSelection, onSave, pickIm
             <div style={{ height: rows.length * ROW }} />
             {!rows.length && (
               <div className="empty" style={{ position: 'absolute', inset: 0, justifyContent: 'center' }}>
-                {onlyIncomplete ? 'Ninguna pista tiene datos incompletos.' : 'No hay pistas que coincidan con la búsqueda.'}
+                {filter === 'incomplete' ? 'Ninguna pista tiene datos incompletos.' : filter === 'va' ? 'Todas las compilaciones tienen «Artista del álbum».' : 'No hay pistas que coincidan con la búsqueda.'}
               </div>
             )}
             {rows.slice(first, last).map((t, k) => {
@@ -101,6 +121,9 @@ export default function Tracks({ tracks, selection, setSelection, onSave, pickIm
                   <span className="num">{t.trackNo || <span className="missing">—</span>}</span>
                   <span style={{ fontWeight: 500 }} title={t.path}>{t.title}</span>
                   <span className={t.artist ? '' : 'missing'} style={{ color: t.artist ? 'var(--text2)' : undefined }}>{t.artist || 'falta'}</span>
+                  <span style={{ color: t.albumArtist ? 'var(--text2)' : needsVA(t) ? 'var(--warn)' : 'var(--faint)' }} title={needsVA(t) ? 'Compilación sin «Artista del álbum»' : undefined}>
+                    {t.albumArtist || (needsVA(t) ? 'Varios (sin etiqueta)' : '—')}
+                  </span>
                   <span className={t.album ? '' : 'missing'} style={{ color: t.album ? 'var(--text2)' : undefined }}>{t.album || 'falta'}</span>
                   <span className={t.year ? 'num' : 'missing'}>{t.year || 'falta'}</span>
                   <span className={t.genre ? '' : 'missing'} style={{ color: t.genre ? 'var(--text2)' : undefined }}>{t.genre || 'falta'}</span>

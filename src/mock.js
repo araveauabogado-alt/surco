@@ -28,7 +28,7 @@ export function createMockApi() {
     scan: async () => ({}),
     pickImage: async () => null,
     writeTags: async (items) => ({ ok: items.map((i) => i.id), failed: [] }),
-    planOrganize: async () => tracks.slice(0, 6).map((t) => ({ from: t.path, to: t.path, fromRel: 'descargas\\' + t.path.split('\\').pop(), toRel: t.path.split('Música\\')[1] })),
+    planOrganize: async () => ({ rows: tracks.slice(0, 6).map((t) => ({ from: t.path, to: t.path, fromRel: 'descargas\\' + t.path.split('\\').pop(), toRel: t.path.split('Música\\')[1], isDir: false, count: 1 })), files: 6, skipped: 0 }),
     applyOrganize: async () => ({ moved: 6, failed: [] }),
     organizeHistory: async () => [],
     undoOrganize: async () => ({ reverted: 0, failed: [] }),

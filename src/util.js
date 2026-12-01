@@ -1,5 +1,10 @@
+export const VARIOUS = 'Varios artistas';
+// Artista del álbum efectivo: la etiqueta, o "Varios artistas" si es compilación
+// (marcada o deducida porque la carpeta mezcla artistas en un mismo álbum).
+export const albumArtistOf = (t) => t.albumArtist || (t.compilation || t.inferredVA ? VARIOUS : t.artist) || '';
+
 export function albumKey(t) {
-  return `${(t.albumArtist || t.artist || 'Desconocido').toLowerCase()}\u0000${(t.album || 'Sin álbum').toLowerCase()}`;
+  return `${(albumArtistOf(t) || 'Desconocido').toLowerCase()}\u0000${(t.album || 'Sin álbum').toLowerCase()}`;
 }
 
 const trackSort = (a, b) => (a.discNo || 1) - (b.discNo || 1) || (a.trackNo || 999) - (b.trackNo || 999) || a.path.localeCompare(b.path);
@@ -10,7 +15,7 @@ export function groupAlbums(tracks) {
     const k = albumKey(t);
     let a = map.get(k);
     if (!a) {
-      a = { key: k, title: t.album || 'Sin álbum', artist: t.albumArtist || t.artist || 'Artista desconocido', year: null, coverId: null, tracks: [], added: 0, hires: false, formats: new Set() };
+      a = { key: k, title: t.album || 'Sin álbum', artist: albumArtistOf(t) || 'Artista desconocido', year: null, coverId: null, tracks: [], added: 0, hires: false, formats: new Set() };
       map.set(k, a);
     }
     a.tracks.push(t);

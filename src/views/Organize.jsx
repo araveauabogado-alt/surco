@@ -11,40 +11,48 @@ const PRESETS = [
 const TOKENS = ['artista', 'artista_album', 'album', 'año', 'n', 'disco', 'titulo', 'genero', 'formato'];
 
 export default function Organize({ api, settings, saveSettings, selectionIds, beforeMove, libVersion }) {
+  const [mode, setMode] = useState(settings.organizeMode || 'folders');
   const [pattern, setPattern] = useState(settings.pattern);
+  const [renameFiles, setRenameFiles] = useState(!!settings.renameFiles);
   const [scope, setScope] = useState(selectionIds.length ? 'selection' : 'all');
-  const [moves, setMoves] = useState(null);
+  const [planRes, setPlanRes] = useState(null); // { rows, files, skipped }
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
   const ids = scope === 'selection' ? selectionIds : null;
+  const opts = { mode, pattern, ids, renameFiles };
 
   useEffect(() => {
     let live = true;
+    setPlanRes(null);
     const t = setTimeout(async () => {
-      const m = await api.planOrganize(pattern, ids);
-      if (live) setMoves(m);
+      const r = await api.planOrganize(opts);
+      if (live) setPlanRes(r);
     }, 250);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [pattern, scope, selectionIds.length, api, libVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mode, pattern, renameFiles, scope, selectionIds.length, api, libVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadHistory = () => api.organizeHistory().then(setHistory);
   useEffect(() => {
     loadHistory();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const pickMode = (m) => {
+    setMode(m);
+    saveSettings({ organizeMode: m });
+  };
+
   const apply = async () => {
     setConfirm(false);
     setBusy(true);
     const resume = beforeMove();
     try {
-      const res = await api.applyOrganize(pattern, ids);
-      setResult(res);
-      await saveSettings({ pattern });
+      setResult(await api.applyOrganize(opts));
+      if (mode === 'pattern') await saveSettings({ pattern });
     } finally {
       resume();
       setBusy(false);
@@ -65,28 +73,53 @@ export default function Organize({ api, settings, saveSettings, selectionIds, be
     }
   };
 
-  const insert = (tok) => setPattern((p) => p + `{${tok}}`);
+  const rows = planRes?.rows || [];
+  const dirs = rows.filter((r) => r.isDir).length;
+  const summary = !planRes
+    ? 'Calculando…'
+    : !rows.length
+      ? 'Todo ya está ordenado'
+      : [dirs ? `${nf.format(dirs)} ${dirs === 1 ? 'carpeta se renombra' : 'carpetas se renombran'}` : null, rows.length - dirs ? `${nf.format(rows.length - dirs)} ${rows.length - dirs === 1 ? 'archivo cambia' : 'archivos cambian'} de lugar` : null].filter(Boolean).join(' · ');
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 980 }}>
-      <p className="dim" style={{ margin: 0, fontSize: 14, lineHeight: 1.6 }}>
-        Mueve y renombra tus archivos según sus metadatos, dentro de cada carpeta vigilada. Nada se toca hasta que confirmes, y cada operación se puede deshacer.
-      </p>
-      <label className="field" style={{ fontSize: 13 }}>
-        Patrón de carpetas y nombre de archivo
-        <input className="textinput mono" style={{ height: 44, fontSize: 14 }} value={pattern} onChange={(e) => setPattern(e.target.value)} spellCheck={false} />
-      </label>
-      <div className="chips">
-        {PRESETS.map(([label, p]) => (
-          <button key={label} className={`chip ${pattern === p ? 'on' : ''}`} onClick={() => setPattern(p)}>{label}</button>
-        ))}
+      <div className="chips" style={{ alignItems: 'center' }}>
+        <span className="dim">Modo:</span>
+        <button className={`chip ${mode === 'folders' ? 'on' : ''}`} onClick={() => pickMode('folders')}>Carpetas «Artista del álbum - Álbum»</button>
+        <button className={`chip ${mode === 'pattern' ? 'on' : ''}`} onClick={() => pickMode('pattern')}>Patrón personalizado</button>
       </div>
-      <div className="tokens">
-        <span>Insertar:</span>
-        {TOKENS.map((t) => (
-          <button key={t} onClick={() => insert(t)}>{`{${t}}`}</button>
-        ))}
-      </div>
+
+      {mode === 'folders' ? (
+        <>
+          <p className="dim" style={{ margin: 0, fontSize: 14, lineHeight: 1.6 }}>
+            Cada álbum va en una carpeta llamada <span className="mono" style={{ color: 'var(--text)' }}>Artista del álbum - Álbum</span>. Las carpetas que ya cumplen ese formato <strong style={{ color: 'var(--text)' }}>no se tocan</strong> (da igual mayúsculas, tildes o un agregado como «(2019)» o «[FLAC]»). Las que no, se renombran en su mismo lugar con todo su contenido, y los archivos sueltos se agrupan en una carpeta nueva.
+          </p>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text2)', fontSize: 13 }}>
+            <input type="checkbox" className="check" checked={renameFiles} onChange={(e) => { setRenameFiles(e.target.checked); saveSettings({ renameFiles: e.target.checked }); }} />
+            Renombrar también los archivos como <span className="mono">01 Título</span>
+          </label>
+        </>
+      ) : (
+        <>
+          <p className="dim" style={{ margin: 0, fontSize: 14, lineHeight: 1.6 }}>Mueve y renombra carpetas y archivos según un patrón, dentro de cada carpeta vigilada.</p>
+          <label className="field" style={{ fontSize: 13 }}>
+            Patrón de carpetas y nombre de archivo
+            <input className="textinput mono" style={{ height: 44, fontSize: 14 }} value={pattern} onChange={(e) => setPattern(e.target.value)} spellCheck={false} />
+          </label>
+          <div className="chips">
+            {PRESETS.map(([label, p]) => (
+              <button key={label} className={`chip ${pattern === p ? 'on' : ''}`} onClick={() => setPattern(p)}>{label}</button>
+            ))}
+          </div>
+          <div className="tokens">
+            <span>Insertar:</span>
+            {TOKENS.map((t) => (
+              <button key={t} onClick={() => setPattern((p) => p + `{${t}}`)}>{`{${t}}`}</button>
+            ))}
+          </div>
+        </>
+      )}
+
       <div className="chips" style={{ alignItems: 'center' }}>
         <span className="dim">Aplicar a:</span>
         <button className={`chip ${scope === 'all' ? 'on' : ''}`} onClick={() => setScope('all')}>Toda la biblioteca</button>
@@ -94,9 +127,10 @@ export default function Organize({ api, settings, saveSettings, selectionIds, be
           Selección de Edición masiva ({nf.format(selectionIds.length)})
         </button>
       </div>
+
       <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button className="btn primary" style={{ height: 44 }} disabled={!moves?.length || busy} onClick={() => setConfirm(true)}>
-          {busy ? 'Trabajando…' : `Mover ${nf.format(moves?.length || 0)} archivos`}
+        <button className="btn primary" style={{ height: 44 }} disabled={!rows.length || busy} onClick={() => setConfirm(true)}>
+          {busy ? 'Trabajando…' : 'Aplicar cambios'}
         </button>
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--text2)', fontSize: 13 }}>
           <input type="checkbox" className="check" checked={settings.moveSidecars} onChange={(e) => saveSettings({ moveSidecars: e.target.checked })} />
@@ -105,24 +139,27 @@ export default function Organize({ api, settings, saveSettings, selectionIds, be
       </div>
       {result && (
         <div className={`note ${result.failed?.length ? 'err' : ''}`} role="status">
-          {result.undone != null ? `Se deshizo: ${result.undone} archivos vuelven a su lugar.` : `Listo: ${result.moved} archivos movidos.`}
+          {result.undone != null ? `Se deshizo: ${nf.format(result.undone)} archivos vuelven a su lugar.` : `Listo: ${nf.format(result.moved)} archivos en su lugar.`}
           {result.failed?.length ? ` ${result.failed.length} no se pudieron mover:` : ''}
           {result.failed?.slice(0, 6).map((f, i) => <div key={i}>{(f.from || f.path || '').split(/[\\/]/).pop()}: {f.error}</div>)}
         </div>
       )}
+
       <div className="previewlist">
         <div className="ph">
           <span>Vista previa</span>
-          <span>{moves ? (moves.length ? `${nf.format(moves.length)} archivos cambian de lugar` : 'Todo ya está ordenado') : 'Calculando…'}</span>
+          <span>{summary}</span>
         </div>
-        {moves?.slice(0, 150).map((m) => (
+        {rows.slice(0, 200).map((m) => (
           <div className="pr" key={m.from}>
-            <span className="from" title={m.from}>{m.fromRel}</span>
-            <span className="to" title={m.to}>→ {m.toRel}</span>
+            <span className="from" title={m.from}>{m.isDir ? `Carpeta: ${m.fromRel}` : m.fromRel}</span>
+            <span className="to" title={m.to}>→ {m.toRel}{m.isDir ? `  (${nf.format(m.count)} ${m.count === 1 ? 'pista' : 'pistas'})` : ''}</span>
           </div>
         ))}
-        {moves?.length > 150 && <div className="pr dim">…y {nf.format(moves.length - 150)} más</div>}
+        {rows.length > 200 && <div className="pr dim">…y {nf.format(rows.length - 200)} más</div>}
       </div>
+      {planRes?.skipped > 0 && <span className="note warn">{nf.format(planRes.skipped)} pistas no tienen nombre de álbum y no se tocan. Complétalas en Edición masiva.</span>}
+
       {history.length > 0 && (
         <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <h2 style={{ margin: '10px 0 0', fontSize: 15 }}>Operaciones recientes</h2>
@@ -137,11 +174,11 @@ export default function Organize({ api, settings, saveSettings, selectionIds, be
       {confirm && (
         <div className="modalback" role="dialog" aria-modal="true" aria-labelledby="cf-title">
           <div className="modal">
-            <h2 id="cf-title">¿Mover {nf.format(moves.length)} archivos?</h2>
-            <span className="note">Se renombrarán y moverán según el patrón. Las carpetas que queden vacías se eliminan. Podrás deshacerlo desde esta misma pantalla.</span>
+            <h2 id="cf-title">¿Aplicar los cambios?</h2>
+            <span className="note">{summary} ({nf.format(planRes.files)} archivos en total). Las carpetas que queden vacías se eliminan. Podrás deshacerlo desde esta misma pantalla.</span>
             <div className="actions">
               <button className="btn" onClick={() => setConfirm(false)}>Cancelar</button>
-              <button className="btn primary" onClick={apply} autoFocus>Mover archivos</button>
+              <button className="btn primary" onClick={apply} autoFocus>Aplicar</button>
             </div>
           </div>
         </div>

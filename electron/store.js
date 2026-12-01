@@ -25,6 +25,8 @@ export const DEFAULT_SETTINGS = {
   moveSidecars: true,
   volume: 0.8,
   replayGain: 'off',
+  organizeMode: 'folders', // folders | pattern
+  renameFiles: false,
   closeToTray: false,
   miniPinned: false,
   miniLayout: 'card', // card | bar

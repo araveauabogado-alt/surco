@@ -80,7 +80,7 @@ input, select { font: inherit; color: var(--text); }
 
 .editlayout { display: flex; gap: 22px; min-height: 0; flex: 1; }
 .tablewrap { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; }
-.thead, .tr { display: grid; grid-template-columns: 36px 40px minmax(120px, 2fr) minmax(90px, 1.3fr) minmax(90px, 1.3fr) 52px minmax(70px, 0.8fr) 92px; gap: 10px; align-items: center; padding: 0 12px; }
+.thead, .tr { display: grid; grid-template-columns: 36px 40px minmax(110px, 2fr) minmax(80px, 1.2fr) minmax(80px, 1.1fr) minmax(80px, 1.2fr) 52px minmax(64px, 0.7fr) 88px; gap: 10px; align-items: center; padding: 0 12px; }
 .thead { height: 40px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border-bottom: 1px solid var(--line); flex-shrink: 0; }
 .thead button { background: none; border: 0; padding: 0; color: inherit; text-transform: inherit; letter-spacing: inherit; text-align: left; font-size: inherit; }
 .tbody { flex: 1; overflow-y: auto; position: relative; }
@@ -188,3 +188,6 @@ input, select { font: inherit; color: var(--text); }
 .health .hrow { display: flex; justify-content: space-between; gap: 12px; }
 .ok { color: var(--accent); }
 .warnc { color: var(--warn); }
+
+.compcheck { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--border2); border-radius: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
+.compcheck .check { margin-top: 2px; flex-shrink: 0; }

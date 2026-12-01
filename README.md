@@ -11,7 +11,12 @@ reorganiza los archivos según un patrón, con vista previa y deshacer.
 - **Reproducción**: cola, aleatorio, repetir, búsqueda en la pista, volumen, ReplayGain (por pista o álbum) y teclas multimedia de Windows.
   FLAC, MP3, AAC, OGG/Opus y WAV se reproducen directo. ALAC, WMA, APE y WavPack se convierten a FLAC al vuelo con ffmpeg (se instala solo con `npm install`; si falla, se usa el ffmpeg del sistema).
 - **Edición masiva**: selecciona con clic, Ctrl+clic o Mayús+clic. Los campos con valores distintos muestran “(varios valores)” y solo se escribe lo que cambias. Incluye numerar pistas, título desde el nombre de archivo, capitalizar y poner o quitar carátula.
-- **Organizar archivos**: patrón como `{artista_album}/{año} - {album}/{n} {titulo}`, vista previa de cada ruta, nombres válidos en Windows, traslado de carátulas/.cue/.log junto al álbum, limpieza de carpetas vacías y **deshacer** desde el historial.
+- **Organizar archivos**: dos modos.
+  - *Carpetas «Artista del álbum - Álbum»* (predeterminado): las carpetas que ya cumplen ese formato no se tocan (se ignoran mayúsculas, tildes y agregados como «(2019)» o «[FLAC]»); las que no, se renombran en su mismo lugar con todo su contenido (escaneos, carátulas, CD1/CD2). Los archivos sueltos o mezclados se agrupan en una carpeta nueva. Opcionalmente renombra los archivos como «01 Título».
+  - *Patrón personalizado*: por ejemplo `{artista_album}/{año} - {album}/{n} {titulo}`.
+
+  En ambos hay vista previa, nombres válidos en Windows y **deshacer** desde el historial.
+- **Compilaciones**: los álbumes que mezclan artistas en una misma carpeta se agrupan como «Varios artistas» aunque no tengan la etiqueta; un filtro en Edición masiva los lista y los corrige de una vez (escribe «Artista del álbum» y la marca de compilación).
 - **Reproductor mini**: ventana pequeña con vista tarjeta o barra, fondo teñido con el color de la carátula y opción de fijarla encima de todo. Atajos globales: Ctrl+Alt+M alterna mini/completo, Ctrl+Alt+T fija encima.
 - **Bandeja del sistema**: clic en el ícono abre un panel con play/pausa y avance; clic derecho, un menú con los controles. Opción de seguir en la bandeja al cerrar la ventana.
 - **Duplicados**: por huella acústica (encuentra la misma grabación aunque cambie el formato, el nombre o las etiquetas), por etiquetas o por archivo idéntico. Propone conservar la mejor calidad y envía el resto a la papelera de Windows; las reproducciones se suman a la copia que queda.

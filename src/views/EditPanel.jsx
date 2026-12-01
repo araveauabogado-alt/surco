@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { capitalize, coverUrl, titleFromFilename } from '../util.js';
+import { VARIOUS, capitalize, coverUrl, titleFromFilename } from '../util.js';
 
 const FIELDS = [
   ['artist', 'Artista'],
@@ -91,6 +91,16 @@ export default function EditPanel({ selected, onSave, pickImage }) {
   };
 
   const sampleCover = selected.find((t) => t.coverId)?.coverId;
+  const compVals = new Set(selected.map((t) => !!t.compilation));
+  const compChecked = 'compilation' in values ? values.compilation === '1' : compVals.size === 1 && compVals.has(true);
+  const compMixed = !('compilation' in values) && compVals.size > 1;
+  const inferred = selected.every((t) => !t.albumArtist && (t.inferredVA || t.compilation));
+  const setCompilation = (on) => {
+    const next = { ...values, compilation: on ? '1' : '0' };
+    // Al marcar compilación, el artista del álbum pasa a "Varios artistas" si no hay uno común.
+    if (on && !('albumArtist' in values) && (common.albumArtist === MIXED || !common.albumArtist)) next.albumArtist = VARIOUS;
+    setValues(next);
+  };
   const pendingTracks = Object.keys(perTrack).length;
 
   return (
@@ -109,16 +119,28 @@ export default function EditPanel({ selected, onSave, pickImage }) {
       {fields.map(([k, label, type]) => {
         const dirty = k in values;
         const mixed = common[k] === MIXED;
+        const ph = mixed ? '(varios valores)' : k === 'albumArtist' && inferred ? `${VARIOUS} (deducido, sin etiqueta)` : '';
         return (
-          <label key={k} className={`field ${dirty ? 'dirty' : ''}`}>
-            {label}
-            <input
-              value={dirty ? values[k] : mixed ? '' : common[k]}
-              placeholder={mixed ? '(varios valores)' : ''}
-              inputMode={type === 'num' ? 'numeric' : undefined}
-              onChange={(e) => setValues({ ...values, [k]: type === 'num' ? e.target.value.replace(/\D/g, '') : e.target.value })}
-            />
-          </label>
+          <div key={k} style={{ display: 'contents' }}>
+            <label className={`field ${dirty ? 'dirty' : ''}`}>
+              {label}
+              <input
+                value={dirty ? values[k] : mixed ? '' : common[k]}
+                placeholder={ph}
+                inputMode={type === 'num' ? 'numeric' : undefined}
+                onChange={(e) => setValues({ ...values, [k]: type === 'num' ? e.target.value.replace(/\D/g, '') : e.target.value })}
+              />
+            </label>
+            {k === 'albumArtist' && (
+              <label className="compcheck" style={{ borderColor: 'compilation' in values ? 'var(--accent)' : undefined }}>
+                <input type="checkbox" className="check" checked={compChecked} ref={(el) => el && (el.indeterminate = compMixed)} onChange={(e) => setCompilation(e.target.checked)} />
+                <span>
+                  Compilación (varios artistas)
+                  <span className="note" style={{ display: 'block' }}>Agrupa el álbum bajo «{VARIOUS}» aunque cada pista tenga su propio artista.</span>
+                </span>
+              </label>
+            )}
+          </div>
         );
       })}
       <div className="tools">

@@ -11,7 +11,7 @@ const IMG_EXT = ['.jpg', '.jpeg', '.png', '.webp'];
 export const sha1 = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 20);
 // Id estable: se asigna al leer el archivo por primera vez y se conserva aunque se
 // mueva o se editen sus etiquetas, para que la cola de reproducción no se pierda.
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const newId = () => crypto.randomBytes(10).toString('hex');
 
 export const isAudio = (p) => AUDIO_EXT.has(path.extname(p).toLowerCase());
@@ -47,8 +47,11 @@ function fmtLabel(t) {
   return codec;
 }
 
+export const VARIOUS = 'Varios artistas';
+export const albumArtistOf = (t) => t.albumArtist || (t.compilation || t.inferredVA ? VARIOUS : t.artist) || '';
+
 export function albumKey(t) {
-  return `${(t.albumArtist || t.artist || 'Desconocido').toLowerCase()}\u0000${(t.album || 'Sin álbum').toLowerCase()}`;
+  return `${(albumArtistOf(t) || 'Desconocido').toLowerCase()}\u0000${(t.album || 'Sin álbum').toLowerCase()}`;
 }
 
 export class Library {
@@ -63,7 +66,11 @@ export class Library {
   async load() {
     let data = await readJson(this.cacheFile, { tracks: [], covers: {} });
     // Si cambia el formato de la caché, se vuelve a leer todo (conservando los ids).
-    if (data.version !== CACHE_VERSION) data = { tracks: [], covers: {} };
+    if (data.version !== CACHE_VERSION) {
+      // Se conservan los ids (y con ellos las reproducciones) aunque se vuelva a leer todo.
+      this.prevIds = new Map((data.tracks || []).map((t) => [t.path, t.id]));
+      data = { tracks: [], covers: data.covers || {} };
+    }
     this.tracks = new Map(data.tracks.map((t) => [t.path, t]));
     this.covers = data.covers || {};
   }
@@ -104,6 +111,7 @@ export class Library {
       bitsPerSample: f.bitsPerSample || null,
       bitrate: f.bitrate || null,
       hasEmbeddedCover: !!(c.picture && c.picture.length),
+      compilation: !!c.compilation,
       replayGainTrack: c.replaygain_track_gain?.dB ?? null,
       replayGainAlbum: c.replaygain_album_gain?.dB ?? null
     };
@@ -150,7 +158,7 @@ export class Library {
           const stat = await fs.stat(file);
           const old = this.tracks.get(file);
           if (!old || old.mtime !== stat.mtimeMs || old.size !== stat.size || (old.coverId && !this.covers[old.coverId])) {
-            this.tracks.set(file, await this.readTrack(file, stat, old?.id));
+            this.tracks.set(file, await this.readTrack(file, stat, old?.id || this.prevIds?.get(file)));
             changed++;
           }
         } catch (e) {
@@ -161,6 +169,7 @@ export class Library {
       }
     };
     await Promise.all(Array.from({ length: 6 }, worker));
+    this.annotate();
     await this.save();
     return { total: files.length, changed, removed, errors };
   }
@@ -182,6 +191,7 @@ export class Library {
         this.tracks.delete(p);
       }
     }
+    this.annotate();
     await this.save();
   }
 
@@ -193,7 +203,24 @@ export class Library {
       this.tracks.delete(from);
       this.tracks.set(to, { ...t, path: to });
     }
+    this.annotate();
     await this.save();
+  }
+
+  // Marca como compilación ("Varios artistas") los álbumes sin "Artista del álbum"
+  // cuyas pistas están en la misma carpeta, con el mismo álbum y distintos artistas.
+  annotate() {
+    const groups = new Map();
+    for (const t of this.tracks.values()) {
+      t.inferredVA = false;
+      if (t.albumArtist || t.compilation || !t.album) continue;
+      const k = `${path.dirname(t.path).toLowerCase()}\u0000${t.album.toLowerCase()}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(t);
+    }
+    for (const g of groups.values()) {
+      if (new Set(g.map((t) => (t.artist || '').toLowerCase())).size > 1) for (const t of g) t.inferredVA = true;
+    }
   }
 
   snapshot() {

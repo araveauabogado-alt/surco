@@ -35,6 +35,7 @@ export function writeTags(file, changes, coverPath) {
     if ('trackNo' in changes) tag.track = num(changes.trackNo);
     if ('trackTotal' in changes) tag.trackCount = num(changes.trackTotal);
     if ('discNo' in changes) tag.disc = num(changes.discNo);
+    if ('compilation' in changes) tag.isCompilation = changes.compilation === true || changes.compilation === '1';
     if (coverPath) {
       const pic = Picture.fromPath(coverPath);
       pic.type = PictureType.FrontCover;
