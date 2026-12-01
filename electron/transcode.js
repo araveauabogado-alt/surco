@@ -18,7 +18,7 @@ function findFfmpeg() {
   } catch {}
   return 'ffmpeg';
 }
-const ffmpegPath = findFfmpeg();
+export const ffmpegPath = findFfmpeg();
 
 export function needsTranscode(t) {
   return NEEDS.has((t.codecLabel || '').toUpperCase()) || EXT_NEEDS.has(path.extname(t.path).toLowerCase());

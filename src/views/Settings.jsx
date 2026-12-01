@@ -75,6 +75,12 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
       </section>
 
       <section>
+        <h2>Ventanas</h2>
+        <Toggle label="Al cerrar, seguir en la bandeja" hint="La música no se detiene al cerrar la ventana. Para salir del todo, usa «Salir» en el menú del ícono de la bandeja." on={settings.closeToTray} set={(v) => saveSettings({ closeToTray: v })} />
+        <Toggle label="Reproductor mini siempre encima" hint="También se cambia con la chincheta del mini o con Ctrl+Alt+T." on={settings.miniPinned} set={(v) => api.pinMini(v)} />
+      </section>
+
+      <section>
         <h2>Organización</h2>
         <Toggle label="Llevar archivos acompañantes" hint="Al mover un álbum completo, también se mueven sus carátulas, .cue y .log." on={settings.moveSidecars} set={(v) => saveSettings({ moveSidecars: v })} />
       </section>

@@ -22,5 +22,25 @@ contextBridge.exposeInMainWorld('surco', {
   onLibrary: on('library:changed'),
   onScan: on('scan:progress'),
   onTask: on('task:progress'),
-  onAccent: on('system:accent')
+  onAccent: on('system:accent'),
+  onSettings: on('settings:changed'),
+
+  // Reproductor compartido entre ventanas
+  publishState: (state) => ipcRenderer.send('player:state', state),
+  command: (cmd) => ipcRenderer.send('player:command', cmd),
+  onCommand: on('player:command'),
+  onState: on('player:state'),
+  openMini: () => ipcRenderer.invoke('mini:open'),
+  closeMini: () => ipcRenderer.invoke('mini:close'),
+  pinMini: (v) => ipcRenderer.invoke('mini:pin', v),
+  miniLayout: (l) => ipcRenderer.invoke('mini:layout', l),
+  hideTray: () => ipcRenderer.invoke('tray:hide'),
+
+  // Reproducciones y duplicados
+  addPlay: (id) => ipcRenderer.invoke('plays:add', id),
+  onPlays: on('plays:changed'),
+  findDupes: (mode, ids) => ipcRenderer.invoke('dupes:find', { mode, ids }),
+  cancelDupes: () => ipcRenderer.invoke('dupes:cancel'),
+  onDupesProgress: on('dupes:progress'),
+  trash: (ids, merge) => ipcRenderer.invoke('files:trash', { ids, merge })
 });

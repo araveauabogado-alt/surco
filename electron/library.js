@@ -166,14 +166,14 @@ export class Library {
   }
 
   // Vuelve a leer una lista concreta de archivos (tras editar etiquetas o detectar cambios).
-  async refresh(paths) {
+  async refresh(paths, { coverChanged = false } = {}) {
     for (const p of paths) {
       try {
         const stat = await fs.stat(p);
         if (!isAudio(p)) continue;
-        // Una edición puede cambiar la carátula del álbum: se descarta la caché de ese álbum.
+        // Si la edición cambió la carátula, se descarta la caché de ese álbum para extraer la nueva.
         const old = this.tracks.get(p);
-        if (old?.coverId && this.covers[old.coverId]?.startsWith(this.coverDir)) {
+        if (coverChanged && old?.coverId && this.covers[old.coverId]?.startsWith(this.coverDir)) {
           await fs.rm(this.covers[old.coverId], { force: true });
           delete this.covers[old.coverId];
         }

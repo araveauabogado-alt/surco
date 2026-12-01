@@ -24,7 +24,11 @@ export const DEFAULT_SETTINGS = {
   pattern: '{artista_album}/{año} - {album}/{n} {titulo}',
   moveSidecars: true,
   volume: 0.8,
-  replayGain: 'off'
+  replayGain: 'off',
+  closeToTray: false,
+  miniPinned: false,
+  miniLayout: 'card', // card | bar
+  miniBounds: null
 };
 
 export class Settings {

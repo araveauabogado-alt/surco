@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audioUrl, coverUrl } from './util.js';
 
 // Reproductor basado en un único elemento <audio>. La cola guarda ids de pista.
-export function usePlayer(tracksById, settings, saveSettings) {
+export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {}) {
   const audio = useMemo(() => new Audio(), []);
   const [queue, setQueue] = useState([]);
   const [index, setIndex] = useState(-1);
@@ -14,6 +14,7 @@ export function usePlayer(tracksById, settings, saveSettings) {
   const [repeat, setRepeat] = useState('off'); // off | all | one
   const [error, setError] = useState(null);
   const state = useRef({});
+  const counted = useRef(null); // id de la pista ya contada en esta reproducción
   state.current = { queue, index, repeat, shuffle };
 
   const current = index >= 0 ? tracksById.get(queue[index]) : null;
@@ -36,6 +37,7 @@ export function usePlayer(tracksById, settings, saveSettings) {
       const t = tracksById.get(q[i]);
       if (!t) return;
       setError(null);
+      counted.current = null;
       audio.src = audioUrl(t.id);
       if (autoplay) audio.play().catch(() => {});
     },
@@ -133,13 +135,24 @@ export function usePlayer(tracksById, settings, saveSettings) {
     [audio, tracksById]
   );
 
+  const onPlayedRef = useRef(onPlayed);
+  onPlayedRef.current = onPlayed;
   const stepRef = useRef(step);
   stepRef.current = step;
   useEffect(() => {
     const handlers = {
       play: () => setPlaying(true),
       pause: () => setPlaying(false),
-      timeupdate: () => setTime(audio.currentTime),
+      timeupdate: () => {
+        setTime(audio.currentTime);
+        // Cuenta una reproducción al pasar 30 s o la mitad de la pista.
+        const { queue: q, index: i } = state.current;
+        const id = q[i];
+        if (id && counted.current !== id && (audio.currentTime > 30 || (audio.duration && audio.currentTime > audio.duration / 2))) {
+          counted.current = id;
+          onPlayedRef.current(id);
+        }
+      },
       durationchange: () => setDuration(audio.duration || 0),
       ended: () => stepRef.current(1, true),
       error: () => {

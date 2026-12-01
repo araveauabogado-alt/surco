@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar.jsx';
 import PlayerBar from './components/PlayerBar.jsx';
 import Albums from './views/Albums.jsx';
@@ -7,12 +7,14 @@ import Artists from './views/Artists.jsx';
 import Tracks from './views/Tracks.jsx';
 import Organize from './views/Organize.jsx';
 import Settings from './views/Settings.jsx';
+import Duplicates from './views/Duplicates.jsx';
+import Artist from './views/Artist.jsx';
 import { usePlayer } from './player.js';
 import { applyTheme } from './theme.js';
 import { albumKey, groupAlbums, isIncomplete, matches } from './util.js';
 import { Search } from './icons.jsx';
 
-const TITLES = { albums: 'Álbumes', artists: 'Artistas', tracks: 'Edición masiva', organize: 'Organizar archivos', settings: 'Ajustes' };
+const TITLES = { albums: 'Álbumes', artists: 'Artistas', tracks: 'Edición masiva', organize: 'Organizar archivos', dupes: 'Duplicados', settings: 'Ajustes' };
 
 export default function App({ api, boot }) {
   const [tracks, setTracks] = useState(boot.tracks);
@@ -24,9 +26,11 @@ export default function App({ api, boot }) {
   const [query, setQuery] = useState('');
   const [selection, setSelection] = useState(new Set());
   const [scan, setScan] = useState(null);
+  const [plays, setPlays] = useState(boot.plays || {});
+  const [artistSel, setArtistSel] = useState(null);
 
   useEffect(() => {
-    const offs = [api.onLibrary(setTracks), api.onScan(setScan), api.onAccent(setAccent)];
+    const offs = [api.onLibrary(setTracks), api.onScan(setScan), api.onAccent(setAccent), api.onPlays(setPlays), api.onSettings(setSettings)];
     return () => offs.forEach((off) => off());
   }, [api]);
 
@@ -40,7 +44,37 @@ export default function App({ api, boot }) {
   }, [api]);
 
   const tracksById = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
-  const player = usePlayer(tracksById, settings, saveSettings);
+  const player = usePlayer(tracksById, settings, saveSettings, (id) => api.addPlay(id));
+
+  // Publica el estado para el reproductor mini y la bandeja.
+  const publish = useRef(null);
+  publish.current = () => {
+    const t = player.current;
+    const next = player.queue[player.index + 1];
+    api.publishState({
+      track: t ? { id: t.id, title: t.title, artist: t.artist, album: t.album, coverId: t.coverId, format: t.format } : null,
+      playing: player.playing,
+      time: player.time,
+      duration: player.duration,
+      next: next ? tracksById.get(next)?.title : null
+    });
+  };
+  useEffect(() => publish.current(), [player.current, player.playing, player.duration]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!player.playing) return;
+    const iv = setInterval(() => publish.current(), 500);
+    return () => clearInterval(iv);
+  }, [player.playing]);
+
+  // Órdenes que llegan desde el mini, la bandeja o el menú del ícono.
+  const commandRef = useRef(null);
+  commandRef.current = (cmd) => {
+    if (cmd.type === 'toggle') player.toggle();
+    else if (cmd.type === 'next') player.step(1);
+    else if (cmd.type === 'prev') player.step(-1);
+    else if (cmd.type === 'seek') player.seek(cmd.value);
+  };
+  useEffect(() => api.onCommand((cmd) => commandRef.current(cmd)), [api]);
 
   // La selección solo conserva pistas que siguen existiendo.
   useEffect(() => {
@@ -90,7 +124,7 @@ export default function App({ api, boot }) {
   }, [player.toggle]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const empty = !tracks.length;
-  const title = view === 'album' ? '' : TITLES[view];
+  const title = view === 'album' || view === 'artist' ? '' : TITLES[view];
 
   return (
     <div className="app">
@@ -127,7 +161,20 @@ export default function App({ api, boot }) {
             showInFolder={api.showInFolder}
           />
         )}
-        {!empty && view === 'artists' && <Artists albums={albums} pick={(name) => { setArtistFilter(name); setView('albums'); }} />}
+        {!empty && view === 'artists' && <Artists albums={albums} pick={(name) => { setArtistSel(name); setView('artist'); }} />}
+        {!empty && view === 'artist' && (
+          <Artist
+            name={artistSel}
+            tracks={tracks}
+            plays={plays}
+            player={player}
+            back={() => setView('artists')}
+            openAlbum={openAlbum}
+            editTracks={(ids) => { setSelection(new Set(ids)); setQuery(''); setView('tracks'); }}
+            writeTags={(items) => saveTags(items, undefined)}
+          />
+        )}
+        {!empty && view === 'dupes' && <Duplicates api={api} tracksById={tracksById} player={player} />}
         {!empty && view === 'tracks' && (
           <Tracks tracks={filtered} selection={selection} setSelection={setSelection} onSave={saveTags} pickImage={api.pickImage} play={player.playList} />
         )}
@@ -136,7 +183,7 @@ export default function App({ api, boot }) {
         )}
         {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} />}
       </main>
-      <PlayerBar p={player} onOpenAlbum={(t) => openAlbum(albumKey(t))} />
+      <PlayerBar p={player} onOpenAlbum={(t) => openAlbum(albumKey(t))} onMini={() => api.openMini()} />
     </div>
   );
 }

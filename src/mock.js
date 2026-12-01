@@ -21,7 +21,7 @@ export function createMockApi() {
   let settings = { folders: ['C:\\Users\\demo\\Música'], theme: 'dark', pattern: '{artista_album}/{año} - {album}/{n} {titulo}', moveSidecars: true, volume: 0.8, replayGain: 'off' };
   const noop = () => () => {};
   return {
-    init: async () => ({ settings, tracks, accent: '#0067C0', platform: 'web' }),
+    init: async () => ({ settings, tracks, accent: '#0067C0', platform: 'web', plays: {}, state: null }),
     setSettings: async (p) => (settings = { ...settings, ...p }),
     addFolder: async () => settings,
     removeFolder: async () => settings,
@@ -33,6 +33,8 @@ export function createMockApi() {
     organizeHistory: async () => [],
     undoOrganize: async () => ({ reverted: 0, failed: [] }),
     showInFolder: async () => {},
-    onLibrary: noop, onScan: noop, onTask: noop, onAccent: noop
+    onLibrary: noop, onScan: noop, onTask: noop, onAccent: noop, onSettings: noop, onState: noop, onCommand: noop, onPlays: noop, onDupesProgress: noop,
+    publishState: () => {}, command: () => {}, openMini: async () => {}, closeMini: async () => {}, pinMini: async () => {}, miniLayout: async () => {}, hideTray: async () => {},
+    addPlay: async () => {}, findDupes: async () => ({ groups: [], errors: [] }), cancelDupes: async () => {}, trash: async () => ({ trashed: 0, failed: [] })
   };
 }

@@ -1,0 +1,91 @@
+import { coverUrl, fmtTime } from '../util.js';
+import { Disc, Next, Pause, Play, Prev } from '../icons.jsx';
+import { useCoverTint, useShared } from './useShared.js';
+
+const I = ({ d, size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+);
+const PIN = 'M12 17v5M9 3h6l-1 6 3 4H7l3-4z';
+const EXPAND = 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7';
+const CLOSE = 'M18 6L6 18M6 6l12 12';
+const BAR = 'M3 12h18';
+const CARD = 'M4 4h16v16H4z';
+
+export default function MiniApp({ api, boot }) {
+  const { state, settings } = useShared(api, boot);
+  const t = state?.track;
+  const cover = coverUrl(t?.coverId);
+  const tint = useCoverTint(cover, '#1B2733');
+  const cmd = (type, extra) => api.command({ type, ...extra });
+  const pinned = settings.miniPinned;
+  const bar = settings.miniLayout === 'bar';
+  const pct = state?.duration ? (state.time / state.duration) * 100 : 0;
+
+  const PlayBtn = ({ size }) => (
+    <button className="mini-play" style={{ width: size, height: size }} onClick={() => cmd('toggle')} aria-label={state?.playing ? 'Pausa' : 'Reproducir'} disabled={!t}>
+      {state?.playing ? <Pause size={size * 0.4} /> : <Play size={size * 0.4} />}
+    </button>
+  );
+
+  const tools = (
+    <div className="mini-tools">
+      <button className={`mini-ic ${pinned ? 'on' : ''}`} onClick={() => api.pinMini(!pinned)} aria-pressed={pinned} title={pinned ? 'Fijado encima (Ctrl+Alt+T)' : 'Fijar encima (Ctrl+Alt+T)'}>
+        <I d={PIN} size={14} />
+        {!bar && <span>{pinned ? 'Fijado encima' : 'Fijar encima'}</span>}
+      </button>
+      <span style={{ flex: 1 }} />
+      <button className="mini-ic" onClick={() => api.miniLayout(bar ? 'card' : 'bar')} title={bar ? 'Vista tarjeta' : 'Vista barra'} aria-label={bar ? 'Vista tarjeta' : 'Vista barra'}>
+        <I d={bar ? CARD : BAR} size={14} />
+      </button>
+      <button className="mini-ic" onClick={() => api.closeMini()} title="Volver a la ventana completa (Ctrl+Alt+M)" aria-label="Expandir">
+        <I d={EXPAND} size={14} />
+      </button>
+      {!bar && (
+        <button className="mini-ic" onClick={() => api.closeMini()} aria-label="Cerrar mini">
+          <I d={CLOSE} size={14} />
+        </button>
+      )}
+    </div>
+  );
+
+  if (bar) {
+    return (
+      <div className="mini mini-bar" style={{ background: tint }}>
+        <div className="mini-cover" style={{ width: 52, height: 52 }}>{cover ? <img src={cover} alt="" /> : <Disc size={20} />}</div>
+        <div className="mini-text">
+          <div className="mini-t1">{t?.title || 'Nada sonando'}</div>
+          <div className="mini-t2">{t?.artist || ''}</div>
+        </div>
+        <button className="mini-ic big" onClick={() => cmd('prev')} aria-label="Anterior" disabled={!t}><Prev /></button>
+        <PlayBtn size={44} />
+        <button className="mini-ic big" onClick={() => cmd('next')} aria-label="Siguiente" disabled={!t}><Next /></button>
+        {tools}
+        <div className="mini-barprog" style={{ width: pct + '%' }} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mini mini-card" style={{ background: tint }}>
+      {tools}
+      <div className="mini-cover big">{cover ? <img src={cover} alt="" /> : <Disc size={48} />}</div>
+      <div className="mini-text" style={{ padding: '16px 20px 4px' }}>
+        <div className="mini-t1" style={{ fontSize: 17 }}>{t?.title || 'Nada sonando'}</div>
+        <div className="mini-t2" style={{ fontSize: 13 }}>{t?.artist || ''}</div>
+      </div>
+      <div style={{ padding: '8px 20px 0' }}>
+        <input className="range mini-range" type="range" min="0" max={state?.duration || 0} step="0.5" value={state?.time || 0} style={{ '--p': pct + '%' }} onChange={(e) => cmd('seek', { value: Number(e.target.value) })} aria-label="Posición" />
+        <div className="mini-times"><span>{fmtTime(state?.time)}</span><span>{fmtTime(state?.duration)}</span></div>
+      </div>
+      <div className="mini-controls">
+        <button className="mini-ic big" onClick={() => cmd('prev')} aria-label="Anterior" disabled={!t}><Prev /></button>
+        <PlayBtn size={54} />
+        <button className="mini-ic big" onClick={() => cmd('next')} aria-label="Siguiente" disabled={!t}><Next /></button>
+      </div>
+      <div className="mini-foot">
+        <span>{t?.format || ''}</span>
+        <span>{state?.next ? `Siguiente: ${state.next}` : ''}</span>
+      </div>
+    </div>
+  );
+}

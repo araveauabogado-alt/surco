@@ -2,7 +2,7 @@ import Cover from './Cover.jsx';
 import { fmtTime } from '../util.js';
 import { Next, Pause, Play, Prev, Repeat, Shuffle, Volume } from '../icons.jsx';
 
-export default function PlayerBar({ p, onOpenAlbum }) {
+export default function PlayerBar({ p, onOpenAlbum, onMini }) {
   const t = p.current;
   const pct = p.duration ? (p.time / p.duration) * 100 : 0;
   const repeatLabel = { off: 'Repetir: no', all: 'Repetir: todo', one: 'Repetir: una' }[p.repeat];
@@ -55,6 +55,9 @@ export default function PlayerBar({ p, onOpenAlbum }) {
         {t && <span className="fmt">{t.format}</span>}
         <Volume />
         <input className="range" type="range" min="0" max="1" step="0.01" value={p.volume} style={{ '--p': p.volume * 100 + '%' }} onChange={(e) => p.setVolume(Number(e.target.value))} aria-label="Volumen" />
+        <button className="iconbtn" onClick={onMini} aria-label="Reproductor mini" title="Reproductor mini (Ctrl+Alt+M)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2" /><rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor" /></svg>
+        </button>
       </div>
     </footer>
   );

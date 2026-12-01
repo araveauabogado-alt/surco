@@ -12,6 +12,10 @@ reorganiza los archivos según un patrón, con vista previa y deshacer.
   FLAC, MP3, AAC, OGG/Opus y WAV se reproducen directo. ALAC, WMA, APE y WavPack se convierten a FLAC al vuelo con ffmpeg (se instala solo con `npm install`; si falla, se usa el ffmpeg del sistema).
 - **Edición masiva**: selecciona con clic, Ctrl+clic o Mayús+clic. Los campos con valores distintos muestran “(varios valores)” y solo se escribe lo que cambias. Incluye numerar pistas, título desde el nombre de archivo, capitalizar y poner o quitar carátula.
 - **Organizar archivos**: patrón como `{artista_album}/{año} - {album}/{n} {titulo}`, vista previa de cada ruta, nombres válidos en Windows, traslado de carátulas/.cue/.log junto al álbum, limpieza de carpetas vacías y **deshacer** desde el historial.
+- **Reproductor mini**: ventana pequeña con vista tarjeta o barra, fondo teñido con el color de la carátula y opción de fijarla encima de todo. Atajos globales: Ctrl+Alt+M alterna mini/completo, Ctrl+Alt+T fija encima.
+- **Bandeja del sistema**: clic en el ícono abre un panel con play/pausa y avance; clic derecho, un menú con los controles. Opción de seguir en la bandeja al cerrar la ventana.
+- **Duplicados**: por huella acústica (encuentra la misma grabación aunque cambie el formato, el nombre o las etiquetas), por etiquetas o por archivo idéntico. Propone conservar la mejor calidad y envía el resto a la papelera de Windows; las reproducciones se suman a la copia que queda.
+- **Página de artista**: más escuchadas, discografía y salud de metadatos, con unificación de variantes del nombre (p. ej. «LOS FAROS DEL SUR» → «Los Faros del Sur»).
 - **Temas**: Oscuro, Marino, Claro y **Color de Windows**, que sigue el color de énfasis del sistema y cambia en vivo.
 
 ## Requisitos
@@ -54,7 +58,7 @@ Genera audios de prueba con ffmpeg (debe estar en el PATH) y comprueba lectura, 
 
 ## Dónde guarda sus datos
 
-En `%APPDATA%\Surco`: `settings.json`, `library.json` (caché de la biblioteca), `covers/` (carátulas extraídas) y `undo/` (registro de cada organización, para deshacer).
+En `%APPDATA%\Surco`: `settings.json`, `library.json` (caché de la biblioteca), `plays.json` (reproducciones), `covers/` (carátulas extraídas), `fingerprints/` (huellas acústicas) y `undo/` (registro de cada organización, para deshacer).
 Surco nunca modifica el audio: solo las etiquetas cuando editas, y la ubicación de los archivos cuando organizas.
 
 ## Estructura

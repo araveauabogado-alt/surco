@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, protocol, screen, shell, systemPreferences, Tray } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -9,6 +9,9 @@ import { writeMany } from './tags.js';
 import { Organizer, plan } from './organize.js';
 import { Settings } from './store.js';
 import { Transcoder, needsTranscode } from './transcode.js';
+import { FingerprintCache } from './fingerprint.js';
+import { byAudio, byHash, byTags, quality } from './duplicates.js';
+import { Plays } from './plays.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = !!process.env.SURCO_DEV_URL;
@@ -24,12 +27,24 @@ let organizer;
 let watcher;
 let byId = new Map();
 let transcoder;
+let miniWin = null;
+let trayWin = null;
+let tray = null;
+let plays;
+let fpCache;
+let dupesJob = null;
+let lastState = null;
+let quitting = false;
 const recentlyWritten = new Map(); // rutas que escribió la propia app → no reaccionar a su evento
 
 const MIME = { '.flac': 'audio/flac', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.aiff': 'audio/aiff', '.aif': 'audio/aiff', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+function broadcast(channel, payload) {
+  for (const w of [win, miniWin, trayWin]) if (w && !w.isDestroyed()) w.webContents.send(channel, payload);
 }
 
 function reindex() {
@@ -66,11 +81,11 @@ function serveFile(file, request) {
     const body = Readable.toWeb(fs.createReadStream(file, { start, end }));
     return new Response(body, {
       status: 206,
-      headers: { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${stat.size}` }
+      headers: { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Access-Control-Allow-Origin': '*' }
     });
   }
   return new Response(Readable.toWeb(fs.createReadStream(file)), {
-    headers: { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': String(stat.size), 'Cache-Control': 'no-cache' }
+    headers: { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': String(stat.size), 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' }
   });
 }
 
@@ -149,11 +164,12 @@ function tracksByIds(ids) {
 }
 
 function registerIpc() {
-  ipcMain.handle('init', () => ({ settings: settings.data, tracks: library.snapshot(), accent: accentColor(), platform: process.platform }));
+  ipcMain.handle('init', (e) => ({ settings: settings.data, tracks: e.sender === win?.webContents ? library.snapshot() : [], accent: accentColor(), platform: process.platform, plays: plays.data, state: lastState }));
 
   ipcMain.handle('settings:set', async (_e, patch) => {
     const before = JSON.stringify(settings.data.folders);
     const data = await settings.update(patch);
+    broadcast('settings:changed', data);
     if (JSON.stringify(data.folders) !== before) {
       startWatcher();
       scanAll();
@@ -190,7 +206,7 @@ function registerIpc() {
     const resolved = items.map((it) => ({ path: byId.get(it.id), changes: it.changes })).filter((it) => it.path);
     markWritten(resolved.map((r) => r.path));
     const res = writeMany(resolved, cover, (p) => send('task:progress', { label: 'Guardando etiquetas', ...p }));
-    await library.refresh(res.ok);
+    await library.refresh(res.ok, { coverChanged: cover !== undefined });
     pushLibrary();
     return res;
   });
@@ -231,10 +247,229 @@ function registerIpc() {
     }
   });
 
+  // --- Estado del reproductor: la ventana principal lo publica y las demás lo reciben.
+  ipcMain.on('player:state', (_e, state) => {
+    const prev = lastState;
+    lastState = state;
+    for (const w of [miniWin, trayWin]) if (w && !w.isDestroyed()) w.webContents.send('player:state', state);
+    if (!prev || prev.track?.id !== state.track?.id || prev.playing !== state.playing) updateTray();
+  });
+  ipcMain.on('player:command', (_e, cmd) => {
+    if (cmd?.type === 'show') return showMain();
+    if (cmd?.type === 'mini') return openMini();
+    send('player:command', cmd);
+  });
+
+  ipcMain.handle('mini:open', () => openMini());
+  ipcMain.handle('mini:close', () => closeMini());
+  ipcMain.handle('mini:pin', async (_e, pinned) => {
+    miniWin?.setAlwaysOnTop(pinned, 'floating');
+    await settings.update({ miniPinned: pinned });
+    broadcast('settings:changed', settings.data);
+    return pinned;
+  });
+  ipcMain.handle('mini:layout', async (_e, layout) => {
+    if (miniWin) {
+      const [w, h] = MINI_SIZES[layout] || MINI_SIZES.card;
+      miniWin.setMinimumSize(w, h);
+      miniWin.setSize(w, h);
+    }
+    await settings.update({ miniLayout: layout });
+    broadcast('settings:changed', settings.data);
+    return layout;
+  });
+  ipcMain.handle('tray:hide', () => trayWin?.hide());
+
+  // --- Reproducciones
+  ipcMain.handle('plays:add', (_e, id) => {
+    plays.add(id);
+    send('plays:changed', plays.data);
+  });
+
+  // --- Duplicados
+  ipcMain.handle('dupes:find', async (_e, { mode, ids }) => {
+    if (dupesJob) dupesJob.cancelled = true;
+    const job = { cancelled: false };
+    dupesJob = job;
+    const all = library.snapshot();
+    const tracks = ids?.length ? all.filter((t) => ids.includes(t.id)) : all;
+    const progress = (p) => send('dupes:progress', { mode, ...p });
+    let groups = [];
+    let errors = [];
+    if (mode === 'tags') groups = byTags(tracks);
+    else if (mode === 'hash') groups = await byHash(tracks, progress);
+    else {
+      const res = await byAudio(tracks, (t) => fpCache.get(t), progress, () => job.cancelled);
+      if (res.cancelled) return { cancelled: true };
+      groups = res.groups;
+      errors = res.errors;
+    }
+    if (dupesJob === job) dupesJob = null;
+    const byIdMap = new Map(all.map((t) => [t.id, t]));
+    return {
+      errors,
+      groups: groups
+        .map((g) => {
+          const ts = g.map((id) => byIdMap.get(id)).sort((a, b) => quality(b) - quality(a));
+          return { ids: ts.map((t) => t.id), keep: ts[0].id };
+        })
+        .sort((a, b) => (byIdMap.get(a.keep).artist || '').localeCompare(byIdMap.get(b.keep).artist || ''))
+    };
+  });
+  ipcMain.handle('dupes:cancel', () => {
+    if (dupesJob) dupesJob.cancelled = true;
+  });
+
+  // Envía archivos a la papelera de Windows (se pueden recuperar desde ahí).
+  // `merge` indica a qué pista pasan las reproducciones de cada archivo borrado.
+  ipcMain.handle('files:trash', async (_e, { ids, merge = {} }) => {
+    const ok = [];
+    const failed = [];
+    for (const id of ids) {
+      const p = byId.get(id);
+      if (!p) continue;
+      try {
+        markWritten([p]);
+        await shell.trashItem(p);
+        ok.push(p);
+        if (merge[id]) plays.merge(id, merge[id]);
+      } catch (e) {
+        failed.push({ path: p, error: String(e.message || e) });
+      }
+    }
+    await library.refresh(ok);
+    pushLibrary();
+    send('plays:changed', plays.data);
+    return { trashed: ok.length, failed };
+  });
+
   ipcMain.handle('shell:show', (_e, id) => {
     const p = byId.get(id);
     if (p) shell.showItemInFolder(p);
   });
+}
+
+const MINI_SIZES = { card: [320, 548], bar: [470, 76] };
+
+function loadRoute(w, hash) {
+  if (isDev) return w.loadURL(`${process.env.SURCO_DEV_URL}#${hash}`);
+  return w.loadFile(path.join(__dirname, '../dist/index.html'), { hash });
+}
+
+const webPreferences = () => ({ preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false });
+
+function iconPath() {
+  return path.join(__dirname, '../build/icon.png');
+}
+
+function showMain() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function openMini() {
+  if (miniWin) {
+    miniWin.show();
+    miniWin.focus();
+    return;
+  }
+  const [w, h] = MINI_SIZES[settings.data.miniLayout] || MINI_SIZES.card;
+  const b = settings.data.miniBounds;
+  miniWin = new BrowserWindow({
+    width: w,
+    height: h,
+    x: b?.x,
+    y: b?.y,
+    frame: false,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: false,
+    title: 'Surco mini',
+    backgroundColor: '#1B2733',
+    icon: iconPath(),
+    webPreferences: webPreferences()
+  });
+  miniWin.setAlwaysOnTop(!!settings.data.miniPinned, 'floating');
+  loadRoute(miniWin, 'mini');
+  const saveBounds = () => {
+    if (!miniWin) return;
+    const { x, y } = miniWin.getBounds();
+    settings.update({ miniBounds: { x, y } });
+  };
+  miniWin.on('moved', saveBounds);
+  miniWin.on('closed', () => {
+    miniWin = null;
+    showMain();
+  });
+  win?.hide();
+}
+
+function closeMini() {
+  if (miniWin) miniWin.close();
+  else showMain();
+}
+
+function toggleTrayPopup() {
+  if (!trayWin) {
+    trayWin = new BrowserWindow({
+      width: 300,
+      height: 168,
+      show: false,
+      frame: false,
+      resizable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      backgroundColor: '#15171A',
+      webPreferences: webPreferences()
+    });
+    loadRoute(trayWin, 'tray');
+    trayWin.on('blur', () => trayWin?.hide());
+    trayWin.on('closed', () => (trayWin = null));
+  }
+  if (trayWin.isVisible()) return trayWin.hide();
+  // Se ubica junto al ícono, dentro del área útil (la barra de tareas puede estar en cualquier borde).
+  const tb = tray.getBounds();
+  const area = screen.getDisplayNearestPoint({ x: tb.x, y: tb.y }).workArea;
+  const [w, h] = trayWin.getSize();
+  let x = Math.round(tb.x + tb.width / 2 - w / 2);
+  let y = tb.y > area.y + area.height / 2 ? area.y + area.height - h - 8 : area.y + 8;
+  if (tb.x < area.x) x = area.x + 8; // barra a la izquierda
+  if (tb.x >= area.x + area.width) x = area.x + area.width - w - 8; // barra a la derecha
+  x = Math.max(area.x + 8, Math.min(x, area.x + area.width - w - 8));
+  trayWin.setPosition(x, y);
+  trayWin.show();
+  trayWin.focus();
+}
+
+function updateTray() {
+  if (!tray) return;
+  const t = lastState?.track;
+  tray.setToolTip(t ? `${t.title} — ${t.artist || 'Surco'}` : 'Surco');
+  const cmd = (type) => () => send('player:command', { type });
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: t ? `${t.title}${t.artist ? ' — ' + t.artist : ''}`.slice(0, 60) : 'Nada sonando', enabled: false },
+      { type: 'separator' },
+      { label: lastState?.playing ? 'Pausa' : 'Reproducir', click: cmd('toggle'), enabled: !!t },
+      { label: 'Siguiente', click: cmd('next'), enabled: !!t },
+      { label: 'Anterior', click: cmd('prev'), enabled: !!t },
+      { type: 'separator' },
+      { label: 'Abrir Surco', click: showMain },
+      { label: 'Reproductor mini', click: openMini },
+      { type: 'separator' },
+      { label: 'Salir', click: () => { quitting = true; app.quit(); } }
+    ])
+  );
+}
+
+function createTray() {
+  const img = nativeImage.createFromPath(iconPath());
+  tray = new Tray(img.isEmpty() ? img : img.resize({ width: 16, height: 16 }));
+  tray.on('click', toggleTrayPopup);
+  updateTray();
 }
 
 async function createWindow() {
@@ -246,15 +481,22 @@ async function createWindow() {
     backgroundColor: '#0E0F11',
     autoHideMenuBar: true,
     title: 'Surco',
-    icon: path.join(__dirname, '../build/icon.png'),
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false
-    }
+    icon: iconPath(),
+    webPreferences: webPreferences()
   });
   win.setMenu(null);
+  // Opción "Al cerrar, seguir en la bandeja": la ventana se oculta y la música sigue.
+  win.on('close', (e) => {
+    if (settings.data.closeToTray && !quitting) {
+      e.preventDefault();
+      win.hide();
+    }
+  });
+  win.on('closed', () => {
+    win = null;
+    if (miniWin) miniWin.close();
+    if (trayWin) trayWin.close();
+  });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -266,7 +508,14 @@ async function createWindow() {
 // Permite usar una carpeta de datos aparte (pruebas, o una biblioteca portátil).
 if (process.env.SURCO_DATA_DIR) app.setPath('userData', process.env.SURCO_DATA_DIR);
 
+// Una sola instancia: abrir Surco otra vez muestra la ventana existente.
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+else app.on('second-instance', () => showMain());
+
+
 app.whenReady().then(async () => {
+  if (!gotLock) return;
   const dataDir = app.getPath('userData');
   settings = new Settings(path.join(dataDir, 'settings.json'));
   await settings.load();
@@ -274,10 +523,23 @@ app.whenReady().then(async () => {
   await library.load();
   reindex();
   organizer = new Organizer(dataDir);
+  plays = new Plays(path.join(dataDir, 'plays.json'));
+  await plays.load();
+  fpCache = new FingerprintCache(path.join(dataDir, 'fingerprints'));
   transcoder = new Transcoder(path.join(app.getPath('temp'), 'surco-transcode'));
   registerProtocol();
   registerIpc();
   await createWindow();
+  createTray();
+  // Atajos globales: Ctrl+Alt+M alterna mini/completo; Ctrl+Alt+T fija el mini encima.
+  globalShortcut.register('CommandOrControl+Alt+M', () => (miniWin ? closeMini() : openMini()));
+  globalShortcut.register('CommandOrControl+Alt+T', async () => {
+    if (!miniWin) return;
+    const pinned = !settings.data.miniPinned;
+    miniWin.setAlwaysOnTop(pinned, 'floating');
+    await settings.update({ miniPinned: pinned });
+    broadcast('settings:changed', settings.data);
+  });
   startWatcher();
   if (settings.data.folders.length) await scanAll();
 
@@ -288,13 +550,25 @@ app.whenReady().then(async () => {
       await win.webContents.executeJavaScript(js).catch((e) => console.error('paso', i, e));
     }
     await new Promise((r) => setTimeout(r, 1500));
-    const img = await win.webContents.capturePage();
+    const which = process.env.SURCO_SNAPSHOT_WINDOW;
+    const target = which === 'mini' ? miniWin : which === 'tray' ? trayWin : win;
+    const img = await target.webContents.capturePage();
     fs.writeFileSync(process.env.SURCO_SNAPSHOT, img.toPNG());
     app.quit();
   }
 
-  systemPreferences.on?.('accent-color-changed', () => send('system:accent', accentColor()));
-  nativeTheme.on('updated', () => send('system:accent', accentColor()));
+  systemPreferences.on?.('accent-color-changed', () => broadcast('system:accent', accentColor()));
+  nativeTheme.on('updated', () => broadcast('system:accent', accentColor()));
+});
+
+app.on('before-quit', () => {
+  quitting = true;
+});
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  try {
+    plays?.saveNow();
+  } catch {}
 });
 
 app.on('window-all-closed', () => {

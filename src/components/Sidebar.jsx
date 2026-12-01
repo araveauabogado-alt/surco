@@ -6,11 +6,12 @@ const NAV = [
   ['artists', 'Artistas'],
   ['tracks', 'Edición masiva'],
   ['organize', 'Organizar archivos'],
+  ['dupes', 'Duplicados'],
   ['settings', 'Ajustes']
 ];
 
 export default function Sidebar({ view, go, stats, scan, folders }) {
-  const active = view === 'album' ? 'albums' : view;
+  const active = view === 'album' ? 'albums' : view === 'artist' ? 'artists' : view;
   return (
     <nav className="sidebar" aria-label="Secciones">
       <div className="brand"><Logo /> Surco</div>
