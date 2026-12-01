@@ -1,0 +1,124 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import EditPanel from './EditPanel.jsx';
+import { isIncomplete, nf } from '../util.js';
+
+const ROW = 36;
+const COLS = [
+  ['trackNo', '#'],
+  ['title', 'Título'],
+  ['artist', 'Artista'],
+  ['album', 'Álbum'],
+  ['year', 'Año'],
+  ['genre', 'Género'],
+  ['format', 'Formato']
+];
+
+export default function Tracks({ tracks, selection, setSelection, onSave, pickImage, play }) {
+  const [onlyIncomplete, setOnlyIncomplete] = useState(false);
+  const [sort, setSort] = useState({ key: 'album', dir: 1 });
+  const [scroll, setScroll] = useState(0);
+  const [height, setHeight] = useState(600);
+  const body = useRef(null);
+  const anchor = useRef(null);
+
+  const rows = useMemo(() => {
+    const l = onlyIncomplete ? tracks.filter(isIncomplete) : tracks;
+    const k = sort.key;
+    const val = (t) => (k === 'album' ? `${(t.albumArtist || t.artist || '').toLowerCase()}\u0000${(t.album || '').toLowerCase()}\u0000${String(t.discNo || 1).padStart(3, '0')}${String(t.trackNo || 999).padStart(4, '0')}` : t[k]);
+    return [...l].sort((a, b) => {
+      const A = val(a), B = val(b);
+      if (typeof A === 'number' || typeof B === 'number') return ((A || 0) - (B || 0)) * sort.dir;
+      return String(A || '').localeCompare(String(B || ''), 'es', { numeric: true }) * sort.dir;
+    });
+  }, [tracks, onlyIncomplete, sort]);
+
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHeight(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const selected = useMemo(() => rows.filter((t) => selection.has(t.id)), [rows, selection]);
+  const first = Math.max(0, Math.floor(scroll / ROW) - 5);
+  const last = Math.min(rows.length, Math.ceil((scroll + height) / ROW) + 5);
+
+  const click = (e, t, i) => {
+    const next = new Set(e.ctrlKey || e.metaKey ? selection : []);
+    if (e.shiftKey && anchor.current != null) {
+      const [a, b] = [anchor.current, i].sort((x, y) => x - y);
+      if (!(e.ctrlKey || e.metaKey)) next.clear();
+      for (let k = a; k <= b; k++) next.add(rows[k].id);
+    } else {
+      if ((e.ctrlKey || e.metaKey) && next.has(t.id)) next.delete(t.id);
+      else next.add(t.id);
+      anchor.current = i;
+    }
+    setSelection(next);
+  };
+
+  const toggleOne = (t, i) => {
+    const next = new Set(selection);
+    if (next.has(t.id)) next.delete(t.id);
+    else next.add(t.id);
+    anchor.current = i;
+    setSelection(next);
+  };
+
+  const allSelected = rows.length > 0 && selected.length === rows.length;
+
+  return (
+    <div className="editlayout">
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="chips" style={{ alignItems: 'center' }}>
+          <button className={`chip ${!onlyIncomplete ? 'on' : ''}`} onClick={() => setOnlyIncomplete(false)}>Todas ({nf.format(tracks.length)})</button>
+          <button className={`chip ${onlyIncomplete ? 'on' : ''}`} onClick={() => setOnlyIncomplete(true)}>Con datos incompletos ({nf.format(tracks.filter(isIncomplete).length)})</button>
+          <span className="dim" style={{ marginLeft: 'auto' }}>Clic, Ctrl+clic y Mayús+clic para seleccionar · doble clic reproduce</span>
+        </div>
+        <div className="tablewrap">
+          <div className="thead" role="row">
+            <input type="checkbox" className="check" aria-label="Seleccionar todo" checked={allSelected} onChange={() => setSelection(allSelected ? new Set() : new Set(rows.map((t) => t.id)))} />
+            {COLS.map(([k, label]) => (
+              <button key={k} onClick={() => setSort({ key: k, dir: sort.key === k ? -sort.dir : 1 })} aria-sort={sort.key === k ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}>
+                {label}{sort.key === k ? (sort.dir > 0 ? ' ↑' : ' ↓') : ''}
+              </button>
+            ))}
+          </div>
+          <div className="tbody" ref={body} onScroll={(e) => setScroll(e.currentTarget.scrollTop)} role="grid" aria-rowcount={rows.length}>
+            <div style={{ height: rows.length * ROW }} />
+            {!rows.length && (
+              <div className="empty" style={{ position: 'absolute', inset: 0, justifyContent: 'center' }}>
+                {onlyIncomplete ? 'Ninguna pista tiene datos incompletos.' : 'No hay pistas que coincidan con la búsqueda.'}
+              </div>
+            )}
+            {rows.slice(first, last).map((t, k) => {
+              const i = first + k;
+              const sel = selection.has(t.id);
+              return (
+                <div key={t.id} className={`tr ${sel ? 'sel' : ''}`} style={{ top: i * ROW }} role="row" aria-selected={sel} onClick={(e) => click(e, t, i)} onDoubleClick={() => play(rows.map((r) => r.id), i)}>
+                  <input type="checkbox" className="check" checked={sel} onClick={(e) => e.stopPropagation()} onChange={() => toggleOne(t, i)} aria-label={`Seleccionar ${t.title}`} />
+                  <span className="num">{t.trackNo || <span className="missing">—</span>}</span>
+                  <span style={{ fontWeight: 500 }} title={t.path}>{t.title}</span>
+                  <span className={t.artist ? '' : 'missing'} style={{ color: t.artist ? 'var(--text2)' : undefined }}>{t.artist || 'falta'}</span>
+                  <span className={t.album ? '' : 'missing'} style={{ color: t.album ? 'var(--text2)' : undefined }}>{t.album || 'falta'}</span>
+                  <span className={t.year ? 'num' : 'missing'}>{t.year || 'falta'}</span>
+                  <span className={t.genre ? '' : 'missing'} style={{ color: t.genre ? 'var(--text2)' : undefined }}>{t.genre || 'falta'}</span>
+                  <span className="fmt" style={{ color: 'var(--muted)' }}>{t.format}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      {selected.length > 0 ? (
+        <EditPanel selected={selected} onSave={onSave} pickImage={pickImage} />
+      ) : (
+        <aside className="panel" style={{ justifyContent: 'center', textAlign: 'center' }}>
+          <h2>Selecciona pistas</h2>
+          <span className="note">Elige una o varias filas para editar sus metadatos a la vez. La casilla del encabezado selecciona toda la lista visible.</span>
+        </aside>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,79 @@
+export function albumKey(t) {
+  return `${(t.albumArtist || t.artist || 'Desconocido').toLowerCase()}\u0000${(t.album || 'Sin álbum').toLowerCase()}`;
+}
+
+const trackSort = (a, b) => (a.discNo || 1) - (b.discNo || 1) || (a.trackNo || 999) - (b.trackNo || 999) || a.path.localeCompare(b.path);
+
+export function groupAlbums(tracks) {
+  const map = new Map();
+  for (const t of tracks) {
+    const k = albumKey(t);
+    let a = map.get(k);
+    if (!a) {
+      a = { key: k, title: t.album || 'Sin álbum', artist: t.albumArtist || t.artist || 'Artista desconocido', year: null, coverId: null, tracks: [], added: 0, hires: false, formats: new Set() };
+      map.set(k, a);
+    }
+    a.tracks.push(t);
+    a.year = a.year || t.year;
+    a.coverId = a.coverId || t.coverId;
+    a.added = Math.max(a.added, t.mtime || 0);
+    a.formats.add(t.format);
+    if (t.lossless && ((t.bitsPerSample || 16) > 16 || (t.sampleRate || 44100) > 48000)) a.hires = true;
+  }
+  for (const a of map.values()) {
+    a.tracks.sort(trackSort);
+    // Un álbum lossy con bitrate variable no debe listar cada valor: se muestra solo el códec.
+    a.format = a.formats.size === 1 ? [...a.formats][0] : [...new Set(a.tracks.map((t) => (t.lossless ? t.format : t.codecLabel || t.format.split(' ')[0])))].join(' · ');
+    a.duration = a.tracks.reduce((s, t) => s + (t.duration || 0), 0);
+  }
+  return [...map.values()];
+}
+
+export function fmtTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const s = Math.floor(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
+}
+
+export function fmtLong(sec) {
+  const m = Math.round(sec / 60);
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+}
+
+export function fmtBytes(n) {
+  if (n > 1e9) return (n / 1e9).toFixed(1).replace('.', ',') + ' GB';
+  if (n >= 1e6) return Math.round(n / 1e6) + ' MB';
+  return Math.max(1, Math.round(n / 1e3)) + ' KB';
+}
+
+export const nf = new Intl.NumberFormat('es-CL');
+
+export function matches(t, q) {
+  if (!q) return true;
+  const hay = `${t.title} ${t.artist} ${t.albumArtist} ${t.album} ${t.genre} ${t.year || ''} ${t.path}`.toLowerCase();
+  return q.toLowerCase().split(/\s+/).every((w) => hay.includes(w));
+}
+
+export const isIncomplete = (t) => !t.year || !t.genre || !t.artist || !t.album || !t.trackNo;
+
+const SMALL = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'o', 'a', 'en', 'of', 'the', 'and', 'in', 'on', 'to', 'for']);
+export function capitalize(s) {
+  if (!s) return s;
+  return s
+    .toLowerCase()
+    .split(' ')
+    .map((w, i) => (i > 0 && SMALL.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(' ');
+}
+
+// "03 - Marea baja.flac" → "Marea baja"
+export function titleFromFilename(p) {
+  const name = p.split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+  return name.replace(/^\s*(\d{1,3}[\s._-]+)+/, '').replace(/_/g, ' ').trim() || name;
+}
+
+export const coverUrl = (id) => (id ? `surco://cover/${encodeURIComponent(id)}` : null);
+export const audioUrl = (id) => `surco://audio/${encodeURIComponent(id)}`;

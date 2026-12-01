@@ -1,0 +1,83 @@
+import { THEMES, palette } from '../theme.js';
+
+function Toggle({ label, hint, on, set }) {
+  return (
+    <div className="toggle">
+      <div>
+        <div style={{ fontWeight: 500 }}>{label}</div>
+        <div className="dim" style={{ fontSize: 13, marginTop: 3 }}>{hint}</div>
+      </div>
+      <button className={`switch ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={() => set(!on)}><span /></button>
+    </div>
+  );
+}
+
+export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan }) {
+  return (
+    <div className="settings">
+      <section>
+        <h2>Carpetas vigiladas</h2>
+        <span className="note">Surco lee la música de estas carpetas y detecta en tiempo real los archivos nuevos, movidos o borrados.</span>
+        {settings.folders.map((f) => (
+          <div key={f} className="folder">
+            <span className="mono" title={f}>{f}</span>
+            <button className="btn small danger" onClick={async () => setSettings(await api.removeFolder(f))}>Quitar</button>
+          </div>
+        ))}
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button className="btn" onClick={async () => setSettings(await api.addFolder())}>+ Añadir carpeta</button>
+          <button className="btn" disabled={!settings.folders.length || scan?.running} onClick={() => api.scan()}>{scan?.running ? 'Leyendo…' : 'Volver a leer todo'}</button>
+        </div>
+        {scan && !scan.running && scan.errors?.length > 0 && (
+          <span className="note warn">{scan.errors.length} archivos no se pudieron leer (por ejemplo: {scan.errors[0].path.split(/[\\/]/).pop()}).</span>
+        )}
+      </section>
+
+      <section>
+        <h2>Tema</h2>
+        <div className="themes">
+          {THEMES.map((t) => {
+            const p = palette(t.id, accent);
+            return (
+              <button key={t.id} className={`themecard ${settings.theme === t.id ? 'on' : ''}`} onClick={() => saveSettings({ theme: t.id })} aria-pressed={settings.theme === t.id}>
+                <div className="swatch" style={{ background: p.bg, border: `1px solid ${p.border}` }}>
+                  <i style={{ width: '30%', background: p.panel }} />
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <i style={{ height: 10, width: '70%', background: p.text }} />
+                    <i style={{ height: 26, background: p.border2 }} />
+                    <i style={{ height: 8, width: '40%', background: p.accent }} />
+                  </div>
+                </div>
+                <span style={{ fontSize: 13, fontWeight: 500 }}>{t.name}</span>
+              </button>
+            );
+          })}
+        </div>
+        {settings.theme === 'win' && (
+          <span className="note">
+            {platform === 'win32'
+              ? 'Sigue el color de énfasis de Configuración › Personalización › Colores y cambia en vivo si lo modificas.'
+              : 'El color de énfasis del sistema solo se lee en Windows; aquí se usa el azul predeterminado.'}{' '}
+            Color actual: <span className="mono" style={{ color: 'var(--accent)' }}>{accent}</span>
+          </span>
+        )}
+      </section>
+
+      <section>
+        <h2>Reproducción</h2>
+        <div className="chips" style={{ alignItems: 'center' }}>
+          <span className="dim">ReplayGain:</span>
+          {[['off', 'Desactivado'], ['track', 'Por pista'], ['album', 'Por álbum']].map(([k, l]) => (
+            <button key={k} className={`chip ${settings.replayGain === k ? 'on' : ''}`} onClick={() => saveSettings({ replayGain: k })}>{l}</button>
+          ))}
+        </div>
+        <span className="note">Usa las etiquetas REPLAYGAIN de tus archivos para igualar el volumen entre pistas o álbumes.</span>
+      </section>
+
+      <section>
+        <h2>Organización</h2>
+        <Toggle label="Llevar archivos acompañantes" hint="Al mover un álbum completo, también se mueven sus carátulas, .cue y .log." on={settings.moveSidecars} set={(v) => saveSettings({ moveSidecars: v })} />
+      </section>
+    </div>
+  );
+}
