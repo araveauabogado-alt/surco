@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import Cover from '../components/Cover.jsx';
+import VirtualGrid from '../components/VirtualGrid.jsx';
 
 const SORTS = [
   ['recent', 'Recientes'],
@@ -33,17 +34,23 @@ export default function Albums({ albums, openAlbum, artistFilter, clearArtist })
         ))}
         <button className={`chip ${hires ? 'on' : ''}`} onClick={() => setHires(!hires)} aria-pressed={hires}>Solo Hi-Res</button>
       </div>
-      <div className="grid">
-        {list.map((a) => (
-          <button key={a.key} className="album" onClick={() => openAlbum(a.key)}>
-            <Cover id={a.coverId} />
-            <span className="meta1">{a.title}</span>
-            <span className="meta2">{a.artist}{a.year ? ` · ${a.year}` : ''}</span>
-            <span className="fmt">{a.format}</span>
-          </button>
-        ))}
-      </div>
-      {!list.length && <p className="dim">No hay álbumes que coincidan.</p>}
+      {list.length ? (
+        <VirtualGrid
+          items={list}
+          resetKey={`${sort}|${hires}|${artistFilter || ''}`}
+          keyOf={(a) => a.key}
+          render={(a) => (
+            <button className="album" onClick={() => openAlbum(a.key)} style={{ width: '100%' }}>
+              <Cover id={a.coverId} />
+              <span className="meta1">{a.title}</span>
+              <span className="meta2">{a.artist}{a.year ? ` · ${a.year}` : ''}</span>
+              <span className="fmt">{a.format}</span>
+            </button>
+          )}
+        />
+      ) : (
+        <p className="dim">No hay álbumes que coincidan.</p>
+      )}
     </>
   );
 }

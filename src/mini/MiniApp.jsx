@@ -14,7 +14,7 @@ const CARD = 'M4 4h16v16H4z';
 export default function MiniApp({ api, boot }) {
   const { state, settings } = useShared(api, boot);
   const t = state?.track;
-  const cover = coverUrl(t?.coverId);
+  const cover = coverUrl(t?.coverId, t?.coverRev);
   const tint = useCoverTint(cover, '#1B2733');
   const cmd = (type, extra) => api.command({ type, ...extra });
   const pinned = settings.miniPinned;

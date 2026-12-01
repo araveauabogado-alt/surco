@@ -60,7 +60,8 @@ input, select { font: inherit; color: var(--text); }
 .album .meta2 { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fmt { font-family: var(--mono); font-size: 11px; color: var(--accent); }
 .cover { aspect-ratio: 1; width: 100%; border-radius: 8px; background: var(--ph); overflow: hidden; position: relative; display: flex; align-items: center; justify-content: center; color: var(--faint); }
-.cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity 0.18s; }
+.cover img.shown { opacity: 1; }
 .album:hover .cover { outline: 2px solid var(--border3); }
 
 .empty { margin: auto; text-align: center; color: var(--muted); max-width: 420px; display: flex; flex-direction: column; gap: 14px; align-items: center; line-height: 1.6; }
@@ -191,3 +192,6 @@ input, select { font: inherit; color: var(--text); }
 
 .compcheck { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--border2); border-radius: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
 .compcheck .check { margin-top: 2px; flex-shrink: 0; }
+
+.vgrid { flex: 1; min-height: 0; overflow-y: auto; margin-right: -20px; padding-right: 20px; }
+.content.fill > .chips, .content.fill > .head { flex-shrink: 0; }

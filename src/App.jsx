@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar.jsx';
+import { CoverMeta } from './components/Cover.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import PlayerBar from './components/PlayerBar.jsx';
 import Albums from './views/Albums.jsx';
 import AlbumDetail from './views/AlbumDetail.jsx';
@@ -27,10 +29,19 @@ export default function App({ api, boot }) {
   const [selection, setSelection] = useState(new Set());
   const [scan, setScan] = useState(null);
   const [plays, setPlays] = useState(boot.plays || {});
+  const [coverMeta, setCoverMeta] = useState(boot.coverMeta || {});
   const [artistSel, setArtistSel] = useState(null);
 
   useEffect(() => {
-    const offs = [api.onLibrary(setTracks), api.onScan(setScan), api.onAccent(setAccent), api.onPlays(setPlays), api.onSettings(setSettings)];
+    // Cambios puntuales: se aplican sobre la lista actual sin recibir la biblioteca entera.
+    const onDelta = ({ upserts, removes }) =>
+      setTracks((prev) => {
+        const map = new Map(prev.map((t) => [t.id, t]));
+        for (const id of removes) map.delete(id);
+        for (const t of upserts) map.set(t.id, t);
+        return [...map.values()];
+      });
+    const offs = [api.onLibrary(setTracks), api.onLibraryDelta(onDelta), api.onCoverMeta(setCoverMeta), api.onScan(setScan), api.onAccent(setAccent), api.onPlays(setPlays), api.onSettings(setSettings)];
     return () => offs.forEach((off) => off());
   }, [api]);
 
@@ -52,7 +63,7 @@ export default function App({ api, boot }) {
     const t = player.current;
     const next = player.queue[player.index + 1];
     api.publishState({
-      track: t ? { id: t.id, title: t.title, artist: t.artist, album: t.album, coverId: t.coverId, format: t.format } : null,
+      track: t ? { id: t.id, title: t.title, artist: t.artist, album: t.album, year: t.year, coverId: t.coverId, coverRev: coverMeta[t.coverId]?.rev || 0, format: t.format } : null,
       playing: player.playing,
       time: player.time,
       duration: player.duration,
@@ -127,9 +138,10 @@ export default function App({ api, boot }) {
   const title = view === 'album' || view === 'artist' ? '' : TITLES[view];
 
   return (
+    <CoverMeta.Provider value={coverMeta}>
     <div className="app">
       <Sidebar view={view} go={go} stats={stats} scan={scan} folders={settings.folders} />
-      <main className={`content ${view === 'tracks' ? 'fill' : ''}`}>
+      <main className={`content ${['tracks', 'albums', 'artists'].includes(view) && !empty ? 'fill' : ''}`}>
         {title && (
           <div className="head">
             <h1>{title}</h1>
@@ -143,6 +155,7 @@ export default function App({ api, boot }) {
           </div>
         )}
 
+        <ErrorBoundary resetKey={view}>
         {empty && view !== 'settings' && (
           <div className="empty">
             <h2>{scan?.running ? 'Leyendo tu música…' : 'Tu biblioteca está vacía'}</h2>
@@ -181,9 +194,11 @@ export default function App({ api, boot }) {
         {!empty && view === 'organize' && (
           <Organize api={api} settings={settings} saveSettings={saveSettings} selectionIds={[...selection]} beforeMove={() => player.release()} libVersion={tracks} />
         )}
-        {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} />}
+        {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} libInfo={boot.libInfo} trackCount={tracks.length} />}
+        </ErrorBoundary>
       </main>
       <PlayerBar p={player} onOpenAlbum={(t) => openAlbum(albumKey(t))} onMini={() => api.openMini()} />
     </div>
+    </CoverMeta.Provider>
   );
 }

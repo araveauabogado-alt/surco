@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { THEMES, palette } from '../theme.js';
 
 function Toggle({ label, hint, on, set }) {
@@ -12,7 +13,8 @@ function Toggle({ label, hint, on, set }) {
   );
 }
 
-export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan }) {
+export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan, libInfo, trackCount }) {
+  const [backupMsg, setBackupMsg] = useState(null);
   return (
     <div className="settings">
       <section>
@@ -78,6 +80,21 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
         <h2>Ventanas</h2>
         <Toggle label="Al cerrar, seguir en la bandeja" hint="La música no se detiene al cerrar la ventana. Para salir del todo, usa «Salir» en el menú del ícono de la bandeja." on={settings.closeToTray} set={(v) => saveSettings({ closeToTray: v })} />
         <Toggle label="Reproductor mini siempre encima" hint="También se cambia con la chincheta del mini o con Ctrl+Alt+T." on={settings.miniPinned} set={(v) => api.pinMini(v)} />
+      </section>
+
+      <section>
+        <h2>Respaldo y diagnóstico</h2>
+        <span className="note">
+          La biblioteca se guarda sola mientras se lee y al cerrar, con una copia de seguridad de la versión anterior y respaldos diarios de los últimos 5 días.
+          {libInfo?.loadSource && libInfo.loadSource !== 'main' && libInfo.loadSource !== 'empty' ? ' Esta vez se abrió desde una copia de respaldo porque el archivo principal estaba dañado.' : ''}
+        </span>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button className="btn" onClick={async () => { const r = await api.exportBackup(); if (r.ok) setBackupMsg(`Respaldo guardado (${r.tracks.toLocaleString('es-CL')} pistas): ${r.file}`); }}>Exportar respaldo…</button>
+          <button className="btn" onClick={async () => { const r = await api.importBackup(); if (r && !r.ok && r.error) setBackupMsg(r.error); }}>Importar respaldo…</button>
+          <button className="btn" onClick={() => api.openDataFolder()}>Abrir carpeta de datos y registros</button>
+        </div>
+        <span className="note">Importar reemplaza la biblioteca, los ajustes y las reproducciones actuales, y reinicia Surco. {trackCount ? `Ahora hay ${trackCount.toLocaleString('es-CL')} pistas en la biblioteca.` : ''}</span>
+        {backupMsg && <span className="note" role="status">{backupMsg}</span>}
       </section>
 
       <section>

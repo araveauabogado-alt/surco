@@ -1,20 +1,72 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-// Escritura atómica de JSON: escribe a un temporal y renombra, para no corromper
-// el archivo si la app se cierra a mitad de camino.
+// Escritura segura de JSON:
+// 1) se escribe en un archivo temporal;
+// 2) la versión actual pasa a ser la copia ".bak";
+// 3) el temporal ocupa su lugar.
+// Si la app se cierra en cualquier punto, queda o la versión nueva o la anterior.
 export async function writeJson(file, data) {
   await fs.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   await fs.writeFile(tmp, JSON.stringify(data));
+  try {
+    await fs.rm(`${file}.bak`, { force: true });
+    await fs.rename(file, `${file}.bak`);
+  } catch {}
   await fs.rename(tmp, file);
 }
 
-export async function readJson(file, fallback) {
+async function tryRead(file) {
+  return JSON.parse(await fs.readFile(file, 'utf8'));
+}
+
+// Lee un JSON; si falta o está dañado usa la copia ".bak" y, si tampoco sirve,
+// el respaldo diario más reciente. `source` indica de dónde salió.
+export async function readJsonSafe(file, fallback, backupsDir) {
   try {
-    return JSON.parse(await fs.readFile(file, 'utf8'));
-  } catch {
-    return fallback;
+    return { data: await tryRead(file), source: 'main' };
+  } catch {}
+  try {
+    return { data: await tryRead(`${file}.bak`), source: 'bak' };
+  } catch {}
+  if (backupsDir) {
+    try {
+      const base = path.basename(file, '.json');
+      const list = (await fs.readdir(backupsDir)).filter((f) => f.startsWith(base + '-') && f.endsWith('.json')).sort().reverse();
+      for (const f of list) {
+        try {
+          return { data: await tryRead(path.join(backupsDir, f)), source: 'daily' };
+        } catch {}
+      }
+    } catch {}
+  }
+  return { data: fallback, source: 'empty' };
+}
+
+export async function readJson(file, fallback) {
+  return (await readJsonSafe(file, fallback)).data;
+}
+
+// Copia diaria de los archivos importantes; se conservan las últimas `keep`.
+export async function dailyBackup(files, backupsDir, keep = 5) {
+  const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  await fs.mkdir(backupsDir, { recursive: true });
+  for (const file of files) {
+    const base = path.basename(file, '.json');
+    const target = path.join(backupsDir, `${base}-${day}.json`);
+    try {
+      await fs.access(target);
+      continue; // ya hay respaldo de hoy
+    } catch {}
+    try {
+      JSON.parse(await fs.readFile(file, 'utf8')); // solo se respalda lo que está sano
+      await fs.copyFile(file, target);
+    } catch {
+      continue;
+    }
+    const old = (await fs.readdir(backupsDir)).filter((f) => f.startsWith(base + '-') && f.endsWith('.json')).sort().reverse();
+    for (const f of old.slice(keep)) await fs.rm(path.join(backupsDir, f), { force: true });
   }
 }
 
@@ -34,12 +86,14 @@ export const DEFAULT_SETTINGS = {
 };
 
 export class Settings {
-  constructor(file) {
+  constructor(file, backupsDir) {
     this.file = file;
+    this.backupsDir = backupsDir;
     this.data = { ...DEFAULT_SETTINGS };
   }
   async load() {
-    this.data = { ...DEFAULT_SETTINGS, ...(await readJson(this.file, {})) };
+    const { data } = await readJsonSafe(this.file, {}, this.backupsDir);
+    this.data = { ...DEFAULT_SETTINGS, ...data };
     return this.data;
   }
   async update(patch) {

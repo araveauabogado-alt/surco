@@ -80,5 +80,5 @@ export function titleFromFilename(p) {
   return name.replace(/^\s*(\d{1,3}[\s._-]+)+/, '').replace(/_/g, ' ').trim() || name;
 }
 
-export const coverUrl = (id) => (id ? `surco://cover/${encodeURIComponent(id)}` : null);
+export const coverUrl = (id, rev = 0, thumb = false) => (id ? `surco://${thumb ? 'thumb' : 'cover'}/${encodeURIComponent(id)}?r=${rev || 0}` : null);
 export const audioUrl = (id) => `surco://audio/${encodeURIComponent(id)}`;

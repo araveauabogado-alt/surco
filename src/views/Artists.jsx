@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import Cover from '../components/Cover.jsx';
+import VirtualGrid from '../components/VirtualGrid.jsx';
 
 export default function Artists({ albums, pick }) {
   const list = useMemo(() => {
@@ -14,14 +15,18 @@ export default function Artists({ albums, pick }) {
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
   }, [albums]);
   return (
-    <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
-      {list.map((a) => (
-        <button key={a.name} className="album" onClick={() => pick(a.name)}>
+    <VirtualGrid
+      items={list}
+      minCol={150}
+      extra={52}
+      keyOf={(a) => a.name}
+      render={(a) => (
+        <button className="album" onClick={() => pick(a.name)} style={{ width: '100%' }}>
           <Cover id={a.coverId} style={{ borderRadius: '50%' }} />
           <span className="meta1" style={{ textAlign: 'center' }}>{a.name}</span>
           <span className="meta2" style={{ textAlign: 'center' }}>{a.albums} {a.albums === 1 ? 'álbum' : 'álbumes'} · {a.tracks} pistas</span>
         </button>
-      ))}
-    </div>
+      )}
+    />
   );
 }

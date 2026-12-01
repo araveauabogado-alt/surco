@@ -10,7 +10,7 @@ export default function AlbumDetail({ album, player, back, editTracks, showInFol
     <>
       <button className="btn small" style={{ alignSelf: 'flex-start' }} onClick={back}><Back /> Volver</button>
       <div className="albumhead">
-        <Cover id={album.coverId} />
+        <Cover id={album.coverId} thumb={false} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: 1 }}>
           <span className="kicker">Álbum</span>
           <h1>{album.title}</h1>

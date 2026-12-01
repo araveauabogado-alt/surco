@@ -1,13 +1,14 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, protocol, screen, shell, systemPreferences, Tray } from 'electron';
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, protocol, screen, shell, systemPreferences, Tray, utilityProcess } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import chokidar from 'chokidar';
-import { Library, isAudio } from './library.js';
+import { Library, inProcessRunner, isAudio } from './library.js';
 import { writeMany } from './tags.js';
 import { Organizer, plan, planFolders } from './organize.js';
-import { Settings } from './store.js';
+import { Settings, dailyBackup, readJsonSafe, writeJson } from './store.js';
+import { Thumbs } from './thumbs.js';
+import { Logger } from './logger.js';
 import { Transcoder, needsTranscode } from './transcode.js';
 import { FingerprintCache } from './fingerprint.js';
 import { byAudio, byHash, byTags, quality } from './duplicates.js';
@@ -35,6 +36,10 @@ let fpCache;
 let dupesJob = null;
 let lastState = null;
 let quitting = false;
+let thumbs;
+let log = { info() {}, warn() {}, error() {} };
+let scanning = null; // promesa del escaneo en curso
+let rescanQueued = false;
 const recentlyWritten = new Map(); // rutas que escribió la propia app → no reaccionar a su evento
 
 const MIME = { '.flac': 'audio/flac', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.aiff': 'audio/aiff', '.aif': 'audio/aiff', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -51,9 +56,20 @@ function reindex() {
   byId = new Map(library.snapshot().map((t) => [t.id, t.path]));
 }
 
+// Biblioteca completa: solo al terminar un escaneo con cambios.
 function pushLibrary() {
   reindex();
   send('library:changed', library.snapshot());
+  send('covers:meta', library.coverMeta());
+}
+
+// Cambios puntuales (editar, mover, borrar): se envía solo lo que cambió.
+function pushDelta({ upserts = [], removes = [] }) {
+  for (const id of removes) byId.delete(id);
+  for (const t of upserts) byId.set(t.id, t.path);
+  // Una pista movida conserva su id pero cambia de ruta: se limpia la ruta vieja.
+  if (upserts.length || removes.length) send('library:delta', { upserts, removes });
+  send('covers:meta', library.coverMeta());
 }
 
 function markWritten(paths) {
@@ -62,7 +78,7 @@ function markWritten(paths) {
 }
 
 // Sirve archivos locales con soporte de rangos, necesario para adelantar en la pista.
-function serveFile(file, request) {
+function serveFile(file, request, cacheable = false) {
   const stat = fs.statSync(file);
   const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
   const range = request.headers.get('range');
@@ -85,7 +101,7 @@ function serveFile(file, request) {
     });
   }
   return new Response(Readable.toWeb(fs.createReadStream(file)), {
-    headers: { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': String(stat.size), 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' }
+    headers: { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': String(stat.size), 'Cache-Control': cacheable ? 'max-age=31536000, immutable' : 'no-cache', 'Access-Control-Allow-Origin': '*' }
   });
 }
 
@@ -95,29 +111,96 @@ function registerProtocol() {
       const url = new URL(request.url);
       const id = decodeURIComponent(url.pathname.slice(1));
       // Solo se sirven archivos que están en la biblioteca: el renderer nunca pide rutas arbitrarias.
-      let file = url.host === 'audio' ? byId.get(id) : url.host === 'cover' ? library.coverPath(id) : null;
-      if (file && url.host === 'audio') {
-        const t = library.tracks.get(file);
+      let file = null;
+      if (url.host === 'audio') {
+        file = byId.get(id);
+        const t = file && library.tracks.get(file);
         if (t && needsTranscode(t)) file = await transcoder.get(t);
-      }
+      } else if (url.host === 'cover') file = library.coverPath(id);
+      else if (url.host === 'thumb') file = (await thumbs.ensure(id)) || library.coverPath(id);
       if (!file || !fs.existsSync(file)) return new Response('No encontrado', { status: 404 });
-      return serveFile(file, request);
+      // Las imágenes llevan la revisión en la dirección (?r=…): se pueden guardar en caché sin miedo.
+      return serveFile(file, request, url.host !== 'audio');
     } catch (e) {
       return new Response(String(e), { status: 500 });
     }
   });
 }
 
-async function scanAll() {
+// La lectura pesada corre en un proceso aparte (utilityProcess) para que la ventana
+// nunca se trabe. Si ese proceso fallara, se usa la lectura en el proceso principal.
+function workerRunner(job, { onBatch, onProgress }) {
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = utilityProcess.fork(path.join(__dirname, 'scan-worker.js'), [], { serviceName: 'Surco: lectura de biblioteca' });
+    } catch (e) {
+      return reject(e);
+    }
+    let chain = Promise.resolve();
+    let finished = false;
+    child.on('message', (m) => {
+      if (m.type === 'batch') chain = chain.then(() => onBatch(m)).catch((e) => log.error('lote', e));
+      else if (m.type === 'progress') onProgress(m);
+      else if (m.type === 'done') {
+        finished = true;
+        chain.then(() => {
+          child.kill();
+          resolve(m);
+        });
+      } else if (m.type === 'error') {
+        finished = true;
+        child.kill();
+        reject(new Error(m.error));
+      }
+    });
+    child.on('exit', (code) => {
+      if (!finished) reject(new Error(`El proceso de lectura terminó inesperadamente (código ${code})`));
+    });
+    child.postMessage({ type: 'scan', ...job });
+  });
+}
+
+async function runScan() {
+  const started = Date.now();
   send('scan:progress', { done: 0, total: 0, running: true });
-  const res = await library.scan(settings.data.folders, (p) => send('scan:progress', { ...p, running: true }));
+  const progress = (p) => send('scan:progress', { done: p.done, total: p.total, running: true });
+  let res;
+  try {
+    res = await library.scan(settings.data.folders, progress, workerRunner);
+  } catch (e) {
+    log.error('Lectura en proceso aparte falló; se reintenta en el proceso principal:', e);
+    res = await library.scan(settings.data.folders, progress, inProcessRunner);
+  }
+  log.info(`Lectura: ${res.total} archivos, ${res.changed} leídos, ${res.removed} quitados, ${res.errors.length} errores, ${Math.round((Date.now() - started) / 1000)} s`);
+  for (const e of res.errors.slice(0, 20)) log.warn('No se pudo leer', e.path, e.error);
   send('scan:progress', { ...res, running: false });
-  pushLibrary();
+  if (res.changed || res.removed) pushLibrary();
+  thumbs.backfill(() => send('covers:meta', library.coverMeta())).catch((e) => log.error('miniaturas', e));
   return res;
 }
 
+// Un solo escaneo a la vez; si se pide otro mientras corre, se hace uno más al terminar.
+async function scanAll() {
+  if (scanning) {
+    rescanQueued = true;
+    return scanning;
+  }
+  scanning = runScan().finally(() => {
+    scanning = null;
+    if (rescanQueued) {
+      rescanQueued = false;
+      scanAll();
+    }
+  });
+  return scanning;
+}
+
+// Vigilancia de carpetas con el mecanismo nativo de Windows (un solo vigilante por
+// carpeta raíz, sin recorrer el árbol al arrancar). Los cambios se agrupan y se
+// procesan cuando el archivo deja de cambiar.
 function startWatcher() {
-  if (watcher) watcher.close();
+  stopWatcher();
   const folders = settings.data.folders.filter((f) => fs.existsSync(f));
   if (!folders.length) return;
   const pending = new Set();
@@ -125,23 +208,45 @@ function startWatcher() {
   const flush = async () => {
     const paths = [...pending];
     pending.clear();
-    await library.refresh(paths);
-    pushLibrary();
+    try {
+      pushDelta(await library.refresh(paths));
+    } catch (e) {
+      log.error('vigilancia', e);
+    }
   };
-  const onEvent = (p) => {
-    if (!isAudio(p)) return;
+  const onEvent = (root) => (_type, name) => {
+    if (!name) return;
+    const p = path.join(root, name.toString());
+    if (path.basename(p).startsWith('.')) return;
+    if (!isAudio(p)) {
+      // Una carpeta renombrada o movida: se revisa todo con un escaneo incremental.
+      if (!path.extname(p)) {
+        clearTimeout(timer);
+        timer = setTimeout(() => scanAll(), 3000);
+      }
+      return;
+    }
     const until = recentlyWritten.get(path.resolve(p));
     if (until && until > Date.now()) return;
     pending.add(p);
     clearTimeout(timer);
-    timer = setTimeout(flush, 1500);
+    timer = setTimeout(flush, 2000);
   };
-  watcher = chokidar.watch(folders, {
-    ignoreInitial: true,
-    ignored: (p) => path.basename(p).startsWith('.'),
-    awaitWriteFinish: { stabilityThreshold: 1200, pollInterval: 200 }
-  });
-  watcher.on('add', onEvent).on('change', onEvent).on('unlink', onEvent);
+  watcher = [];
+  for (const f of folders) {
+    try {
+      const w = fs.watch(f, { recursive: true }, onEvent(f));
+      w.on('error', (e) => log.warn('vigilancia de carpeta', f, e));
+      watcher.push(w);
+    } catch (e) {
+      log.warn('No se pudo vigilar', f, e);
+    }
+  }
+}
+
+function stopWatcher() {
+  if (Array.isArray(watcher)) for (const w of watcher) w.close();
+  watcher = null;
 }
 
 function accentColor() {
@@ -164,7 +269,17 @@ function tracksByIds(ids) {
 }
 
 function registerIpc() {
-  ipcMain.handle('init', (e) => ({ settings: settings.data, tracks: e.sender === win?.webContents ? library.snapshot() : [], accent: accentColor(), platform: process.platform, plays: plays.data, state: lastState }));
+  ipcMain.handle('init', (e) => ({
+    settings: settings.data,
+    tracks: e.sender === win?.webContents ? library.snapshot() : [],
+    coverMeta: library.coverMeta(),
+    accent: accentColor(),
+    platform: process.platform,
+    plays: plays.data,
+    state: lastState,
+    libInfo: { loadSource: library.loadSource, savedAt: library.lastSave ? new Date(library.lastSave).toISOString() : null, dataDir: app.getPath('userData') }
+  }));
+  ipcMain.on('log', (_e, level, msg) => log.write(level === 'error' ? 'error' : 'info', '[ventana]', String(msg).slice(0, 4000)));
 
   ipcMain.handle('settings:set', async (_e, patch) => {
     const before = JSON.stringify(settings.data.folders);
@@ -206,8 +321,10 @@ function registerIpc() {
     const resolved = items.map((it) => ({ path: byId.get(it.id), changes: it.changes })).filter((it) => it.path);
     markWritten(resolved.map((r) => r.path));
     const res = writeMany(resolved, cover, (p) => send('task:progress', { label: 'Guardando etiquetas', ...p }));
-    await library.refresh(res.ok, { coverChanged: cover !== undefined });
-    pushLibrary();
+    const delta = await library.refresh(res.ok, { coverChanged: cover !== undefined });
+    if (cover !== undefined) await Promise.all([...new Set(delta.upserts.map((t) => t.coverId).filter(Boolean))].map((id) => thumbs.ensure(id).catch(() => null)));
+    pushDelta(delta);
+    for (const f of res.failed) log.warn('No se pudo guardar etiquetas', f.path, f.error);
     return res;
   });
 
@@ -227,12 +344,11 @@ function registerIpc() {
 
   ipcMain.handle('organize:apply', async (_e, opts) => {
     const { moves } = makePlan(opts);
-    if (watcher) await watcher.close();
-    watcher = null;
+    stopWatcher();
     try {
       const res = await organizer.apply(moves, { moveSidecars: settings.data.moveSidecars }, (p) => send('task:progress', { label: 'Organizando archivos', ...p }));
-      await library.movePaths(res.moved);
-      pushLibrary();
+      pushDelta(await library.movePaths(res.moved));
+      for (const f of res.failed) log.warn('No se pudo mover', f.from, f.error);
       return { moved: res.moved.length, failed: res.failed, undoId: res.undoId };
     } finally {
       startWatcher();
@@ -242,12 +358,10 @@ function registerIpc() {
   ipcMain.handle('organize:history', () => organizer.history());
 
   ipcMain.handle('organize:undo', async (_e, id) => {
-    if (watcher) await watcher.close();
-    watcher = null;
+    stopWatcher();
     try {
       const res = await organizer.undo(id);
-      await library.movePaths(res.reverted);
-      pushLibrary();
+      pushDelta(await library.movePaths(res.reverted));
       return { reverted: res.reverted.length, failed: res.failed };
     } finally {
       startWatcher();
@@ -344,11 +458,51 @@ function registerIpc() {
         failed.push({ path: p, error: String(e.message || e) });
       }
     }
-    await library.refresh(ok);
-    pushLibrary();
+    pushDelta(await library.refresh(ok));
     send('plays:changed', plays.data);
     return { trashed: ok.length, failed };
   });
+
+  // --- Respaldo y diagnóstico
+  ipcMain.handle('backup:export', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    const res = await dialog.showSaveDialog(win, {
+      title: 'Exportar respaldo de Surco',
+      defaultPath: path.join(app.getPath('documents'), `Surco-respaldo-${day}.json`),
+      filters: [{ name: 'Respaldo de Surco', extensions: ['json'] }]
+    });
+    if (res.canceled || !res.filePath) return { ok: false };
+    await library.save();
+    plays.saveNow();
+    const dataDir = app.getPath('userData');
+    const read = async (f) => (await readJsonSafe(path.join(dataDir, f), null)).data;
+    await writeJson(res.filePath, { app: 'surco', backupVersion: 1, exportedAt: new Date().toISOString(), settings: settings.data, library: await read('library.json'), plays: plays.data });
+    return { ok: true, file: res.filePath, tracks: library.tracks.size };
+  });
+
+  ipcMain.handle('backup:import', async () => {
+    const res = await dialog.showOpenDialog(win, { title: 'Importar respaldo de Surco', properties: ['openFile'], filters: [{ name: 'Respaldo de Surco', extensions: ['json'] }] });
+    if (res.canceled || !res.filePaths[0]) return { ok: false };
+    let data;
+    try {
+      data = JSON.parse(await fs.promises.readFile(res.filePaths[0], 'utf8'));
+    } catch {
+      return { ok: false, error: 'El archivo no es un respaldo válido.' };
+    }
+    if (data?.app !== 'surco' || !data.library?.tracks) return { ok: false, error: 'El archivo no es un respaldo de Surco.' };
+    const dataDir = app.getPath('userData');
+    stopWatcher();
+    await writeJson(path.join(dataDir, 'settings.json'), data.settings || {});
+    await writeJson(path.join(dataDir, 'library.json'), data.library);
+    await writeJson(path.join(dataDir, 'plays.json'), data.plays || {});
+    log.info('Respaldo importado desde', res.filePaths[0]);
+    quitting = true;
+    app.relaunch();
+    app.exit(0);
+    return { ok: true };
+  });
+
+  ipcMain.handle('shell:openData', () => shell.openPath(app.getPath('userData')));
 
   ipcMain.handle('shell:show', (_e, id) => {
     const p = byId.get(id);
@@ -524,14 +678,23 @@ else app.on('second-instance', () => showMain());
 app.whenReady().then(async () => {
   if (!gotLock) return;
   const dataDir = app.getPath('userData');
-  settings = new Settings(path.join(dataDir, 'settings.json'));
+  const backupsDir = path.join(dataDir, 'backups');
+  log = new Logger(path.join(dataDir, 'logs'));
+  log.info(`Surco ${app.getVersion()} iniciando (Electron ${process.versions.electron}, ${process.platform})`);
+  process.on('uncaughtException', (e) => log.error('Excepción no controlada:', e));
+  process.on('unhandledRejection', (e) => log.error('Promesa rechazada sin manejar:', e));
+  settings = new Settings(path.join(dataDir, 'settings.json'), backupsDir);
   await settings.load();
-  library = new Library(dataDir);
-  await library.load();
+  library = new Library(dataDir, { backupsDir });
+  const src = await library.load();
+  if (src === 'bak' || src === 'daily') log.warn(`La biblioteca se cargó desde la copia de respaldo (${src})`);
+  log.info(`Biblioteca en caché: ${library.tracks.size} pistas`);
+  thumbs = new Thumbs(path.join(dataDir, 'thumbs'), library);
   reindex();
   organizer = new Organizer(dataDir);
   plays = new Plays(path.join(dataDir, 'plays.json'));
   await plays.load();
+  dailyBackup(['library.json', 'plays.json', 'settings.json'].map((f) => path.join(dataDir, f)), backupsDir).catch((e) => log.warn('respaldo diario', e));
   fpCache = new FingerprintCache(path.join(dataDir, 'fingerprints'));
   transcoder = new Transcoder(path.join(app.getPath('temp'), 'surco-transcode'));
   registerProtocol();
@@ -548,7 +711,11 @@ app.whenReady().then(async () => {
     broadcast('settings:changed', settings.data);
   });
   startWatcher();
-  if (settings.data.folders.length) await scanAll();
+  // La ventana ya muestra la biblioteca en caché; la revisión de cambios va en segundo plano.
+  if (settings.data.folders.length) {
+    if (process.env.SURCO_SNAPSHOT) await scanAll();
+    else setTimeout(() => scanAll(), 1500);
+  } else thumbs.backfill().catch(() => {});
 
   // Captura de pantalla automática para pruebas: SURCO_SNAPSHOT=archivo.png
   if (process.env.SURCO_SNAPSHOT) {
@@ -575,10 +742,14 @@ app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   try {
     plays?.saveNow();
-  } catch {}
+    library?.saveSync();
+  } catch (e) {
+    log.error('al guardar al cerrar', e);
+  }
+  log.info('Surco cerrado');
 });
 
 app.on('window-all-closed', () => {
-  if (watcher) watcher.close();
+  stopWatcher();
   app.quit();
 });

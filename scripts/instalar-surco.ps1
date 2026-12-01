@@ -4,7 +4,13 @@ $zip  = Join-Path $env:USERPROFILE 'Downloads\Surco-win64.zip'
 $dest = Join-Path $env:LOCALAPPDATA 'Programs'
 $app  = Join-Path $dest 'Surco'
 Write-Host 'Instalando Surco... (puede tardar un minuto)'
-Get-Process Surco -ErrorAction SilentlyContinue | Stop-Process -Force
+# Cierra Surco con calma (para que guarde todo) y solo si no responde, a la fuerza.
+$running = Get-Process Surco -ErrorAction SilentlyContinue
+if ($running) {
+  $running | ForEach-Object { [void]$_.CloseMainWindow() }
+  for ($i = 0; $i -lt 16 -and (Get-Process Surco -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
+  Get-Process Surco -ErrorAction SilentlyContinue | Stop-Process -Force
+}
 if (Test-Path $app) { Remove-Item $app -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 Expand-Archive -Path $zip -DestinationPath $dest -Force

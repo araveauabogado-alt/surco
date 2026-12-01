@@ -9,7 +9,7 @@ const FF = () => (
 export default function TrayApp({ api, boot }) {
   const { state } = useShared(api, boot);
   const t = state?.track;
-  const cover = coverUrl(t?.coverId);
+  const cover = coverUrl(t?.coverId, t?.coverRev);
   const cmd = (type) => api.command({ type });
   return (
     <div className="traypop">
