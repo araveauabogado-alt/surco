@@ -15,7 +15,7 @@ import Artist from './views/Artist.jsx';
 import Autofill from './views/Autofill.jsx';
 import { usePlayer } from './player.js';
 import { applyTheme } from './theme.js';
-import { albumKey, groupAlbums, isIncomplete, matches } from './util.js';
+import { albumKey, commonFolder, groupAlbums, inFolder, isIncomplete, matches } from './util.js';
 import { Search } from './icons.jsx';
 
 const TITLES = { albums: 'Álbumes', artists: 'Artistas', tracks: 'Edición masiva', organize: 'Organizar archivos', dupes: 'Duplicados', autofill: 'Completar datos', settings: 'Ajustes' };
@@ -35,6 +35,7 @@ export default function App({ api, boot }) {
   const [eqOpen, setEqOpen] = useState(false);
   const eqSaveTimer = useRef(null);
   const [artistSel, setArtistSel] = useState(null);
+  const [editFolder, setEditFolder] = useState(null); // carpeta elegida en Edición masiva
 
   useEffect(() => {
     // Cambios puntuales: se aplican sobre la lista actual sin recibir la biblioteca entera.
@@ -118,6 +119,22 @@ export default function App({ api, boot }) {
     setView('album');
   };
 
+  const editTracks = (ids) => {
+    setEditFolder(null);
+    setSelection(new Set(ids));
+    setQuery('');
+    setView('tracks');
+  };
+  // Edición por carpeta: limita la lista a la carpeta y deja todas sus pistas seleccionadas.
+  const pickFolder = (dir) => {
+    setEditFolder(dir || null);
+    setSelection(dir ? new Set(tracks.filter((t) => inFolder(t, dir)).map((t) => t.id)) : new Set());
+    if (dir) {
+      setQuery('');
+      setView('tracks');
+    }
+  };
+
   const saveTags = async (items, cover) => {
     const resume = player.release(items.map((i) => i.id));
     try {
@@ -174,7 +191,8 @@ export default function App({ api, boot }) {
             album={allAlbums.find((a) => a.key === albumSel)}
             player={player}
             back={() => setView('albums')}
-            editTracks={(ids) => { setSelection(new Set(ids)); setQuery(''); setView('tracks'); }}
+            editTracks={editTracks}
+            editFolder={(ts) => pickFolder(commonFolder(ts))}
             showInFolder={api.showInFolder}
           />
         )}
@@ -187,14 +205,14 @@ export default function App({ api, boot }) {
             player={player}
             back={() => setView('artists')}
             openAlbum={openAlbum}
-            editTracks={(ids) => { setSelection(new Set(ids)); setQuery(''); setView('tracks'); }}
+            editTracks={editTracks}
             writeTags={(items) => saveTags(items, undefined)}
           />
         )}
         {!empty && view === 'dupes' && <Duplicates api={api} tracksById={tracksById} player={player} />}
         {!empty && view === 'autofill' && <Autofill api={api} />}
         {!empty && view === 'tracks' && (
-          <Tracks tracks={filtered} selection={selection} setSelection={setSelection} onSave={saveTags} pickImage={api.pickImage} play={player.playList} />
+          <Tracks tracks={filtered} selection={selection} setSelection={setSelection} onSave={saveTags} pickImage={api.pickImage} play={player.playList} roots={settings.folders} folder={editFolder} pickFolder={pickFolder} />
         )}
         {!empty && view === 'organize' && (
           <Organize api={api} settings={settings} saveSettings={saveSettings} selectionIds={[...selection]} beforeMove={() => player.release()} libVersion={tracks} />

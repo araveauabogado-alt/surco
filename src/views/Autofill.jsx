@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Cover from '../components/Cover.jsx';
 import { nf } from '../util.js';
 
-const MISSING_LABEL = { year: 'año', genre: 'género', albumArtist: 'artista del álbum', trackNo: 'n.º de pista', trackTotal: 'total de pistas', cover: 'carátula' };
+const MISSING_LABEL = { year: 'año', genre: 'género', albumArtist: 'artista del álbum', trackNo: 'n.º de pista', cover: 'carátula' };
 
 function badgeOf(p, status) {
   if (status === 'done') return ['Aplicado', 'ok'];
@@ -129,7 +129,7 @@ export default function Autofill({ api }) {
           )}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn" disabled={!localCount || busy} onClick={() => approve(isLocal)} title="Álbumes que se completan sin internet (total de pistas, números desde el nombre de archivo, año de la carpeta…)">Aprobar los {nf.format(localCount)} locales</button>
+          <button className="btn" disabled={!localCount || busy} onClick={() => approve(isLocal)} title="Álbumes que se completan sin internet (números desde el nombre de archivo, año de la carpeta…)">Aprobar los {nf.format(localCount)} locales</button>
           <button className="btn" disabled={!highCount || busy} onClick={() => approve(isHigh)}>Aprobar los {nf.format(highCount)} con coincidencia ≥ 90 %</button>
         </div>
       </div>

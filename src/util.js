@@ -82,3 +82,70 @@ export function titleFromFilename(p) {
 
 export const coverUrl = (id, rev = 0, thumb = false) => (id ? `surco://${thumb ? 'thumb' : 'cover'}/${encodeURIComponent(id)}?r=${rev || 0}` : null);
 export const audioUrl = (id) => `surco://audio/${encodeURIComponent(id)}`;
+
+// ---------------------------------------------------------------------------
+// Carpetas (para editar metadatos por carpeta). Las rutas pueden venir con "\" o "/".
+
+const isSep = (c) => c === '/' || c === '\\';
+const trimSep = (p) => p.replace(/[\\/]+$/, '');
+
+export function dirOf(p) {
+  const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
+  return i > 0 ? p.slice(0, i) : '';
+}
+
+export const baseName = (p) => trimSep(p).split(/[\\/]/).pop();
+
+// ¿`dir` es la carpeta `folder` o está dentro de ella?
+export function dirInFolder(dir, folder) {
+  if (dir.length < folder.length) return false;
+  const a = dir.toLowerCase();
+  const b = folder.toLowerCase();
+  return a === b || (a.startsWith(b) && isSep(a[b.length]));
+}
+
+export const inFolder = (t, folder) => dirInFolder(dirOf(t.path), folder);
+
+// Carpeta más profunda que contiene todas las pistas dadas.
+export function commonFolder(tracks) {
+  let common = null;
+  for (const t of tracks) {
+    let d = dirOf(t.path);
+    if (common === null) {
+      common = d;
+      continue;
+    }
+    while (common && !dirInFolder(d, common)) common = dirOf(common);
+    if (!common) return '';
+  }
+  return common || '';
+}
+
+// Todas las carpetas con música (y sus carpetas superiores, hasta la carpeta vigilada),
+// con la cantidad de pistas que contienen contando subcarpetas.
+export function folderList(tracks, roots = []) {
+  const direct = new Map();
+  for (const t of tracks) {
+    const d = dirOf(t.path);
+    if (d) direct.set(d, (direct.get(d) || 0) + 1);
+  }
+  const cleanRoots = roots.map(trimSep).filter(Boolean).sort((a, b) => b.length - a.length);
+  const out = new Map();
+  for (const [dir, n] of direct) {
+    const root = cleanRoots.find((r) => dirInFolder(dir, r)) || dir;
+    const prefix = dirOf(root); // la etiqueta empieza en el nombre de la carpeta vigilada
+    let d = dir;
+    for (;;) {
+      let f = out.get(d);
+      if (!f) {
+        f = { path: d, label: prefix ? d.slice(prefix.length + 1) : d, count: 0, direct: 0 };
+        out.set(d, f);
+      }
+      f.count += n;
+      if (d === dir) f.direct = n;
+      if (d.length <= root.length) break;
+      d = dirOf(d);
+    }
+  }
+  return [...out.values()].sort((a, b) => a.path.localeCompare(b.path, 'es', { numeric: true }));
+}

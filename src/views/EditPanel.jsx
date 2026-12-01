@@ -17,7 +17,7 @@ const SINGLE = [
 const MIXED = Symbol('mixed');
 const str = (v) => (v === null || v === undefined ? '' : String(v));
 
-export default function EditPanel({ selected, onSave, pickImage }) {
+export default function EditPanel({ selected, onSave, pickImage, title }) {
   const selKey = selected.map((t) => t.id).join('|');
   const single = selected.length === 1;
   const fields = single ? [...SINGLE, ...FIELDS] : FIELDS;
@@ -105,7 +105,7 @@ export default function EditPanel({ selected, onSave, pickImage }) {
 
   return (
     <aside className="panel" aria-label="Editar metadatos">
-      <h2>{single ? '1 pista seleccionada' : `${selected.length} pistas seleccionadas`}</h2>
+      <h2>{title || (single ? '1 pista seleccionada' : `${selected.length} pistas seleccionadas`)}</h2>
       <div className="coverdrop">
         <div className="cover">
           {cover ? <span>Nueva carátula</span> : cover === null ? <span>Sin carátula</span> : sampleCover ? <img src={coverUrl(sampleCover)} alt="" /> : <span>Sin carátula</span>}

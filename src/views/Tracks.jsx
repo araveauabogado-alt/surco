@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import EditPanel from './EditPanel.jsx';
-import { VARIOUS, isIncomplete, nf } from '../util.js';
+import { Folder } from '../icons.jsx';
+import { VARIOUS, baseName, folderList, inFolder, isIncomplete, nf } from '../util.js';
 
 const ROW = 36;
 const COLS = [
@@ -14,7 +15,57 @@ const COLS = [
   ['format', 'Formato']
 ];
 
-export default function Tracks({ tracks, selection, setSelection, onSave, pickImage, play }) {
+// Selector de carpeta: al elegir una, la lista se limita a sus pistas (con subcarpetas)
+// y quedan todas seleccionadas para editarlas de una vez.
+function FolderPicker({ tracks, roots, onPick }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const wrap = useRef(null);
+  const folders = useMemo(() => (open ? folderList(tracks, roots) : []), [open, tracks, roots]);
+  const shown = useMemo(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    return words.length ? folders.filter((f) => words.every((w) => f.label.toLowerCase().includes(w))) : folders;
+  }, [folders, q]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => !wrap.current?.contains(e.target) && setOpen(false);
+    const onKey = (e) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="folderpick" ref={wrap}>
+      <button className={`chip ${open ? 'on' : ''}`} onClick={() => { setOpen(!open); setQ(''); }} aria-haspopup="listbox" aria-expanded={open} title="Editar los metadatos de todas las pistas de una carpeta">
+        <Folder /> Por carpeta…
+      </button>
+      {open && (
+        <div className="folderpop">
+          <input autoFocus placeholder="Buscar carpeta…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar carpeta" />
+          <div className="folderlist" role="listbox" aria-label="Carpetas">
+            {!shown.length && <span className="note" style={{ padding: 10 }}>Ninguna carpeta coincide.</span>}
+            {shown.slice(0, 300).map((f) => (
+              <button key={f.path} role="option" aria-selected={false} title={f.path} onClick={() => { setOpen(false); onPick(f.path); }}>
+                <span className="mono">{f.label}</span>
+                <span className="dim">{nf.format(f.count)}</span>
+              </button>
+            ))}
+            {shown.length > 300 && <span className="note" style={{ padding: 10 }}>Hay {nf.format(shown.length - 300)} carpetas más: escribe para acotar.</span>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function Tracks({ tracks: allTracks, selection, setSelection, onSave, pickImage, play, roots, folder, pickFolder }) {
+  // Con una carpeta elegida, todo (filtros, conteos y lista) se limita a sus pistas.
+  const tracks = useMemo(() => (folder ? allTracks.filter((t) => inFolder(t, folder)) : allTracks), [allTracks, folder]);
   const [filter, setFilter] = useState('all'); // all | incomplete | va
   const [bulkBusy, setBulkBusy] = useState(false);
   const needsVA = (t) => !t.albumArtist && (t.inferredVA || t.compilation);
@@ -94,8 +145,18 @@ export default function Tracks({ tracks, selection, setSelection, onSave, pickIm
               {bulkBusy ? 'Guardando…' : `Marcar las ${nf.format(rows.length)} como «${VARIOUS}»`}
             </button>
           )}
+          <FolderPicker tracks={allTracks} roots={roots} onPick={pickFolder} />
           <span className="dim" style={{ marginLeft: 'auto' }}>Clic, Ctrl+clic y Mayús+clic para seleccionar · doble clic reproduce</span>
         </div>
+        {folder && (
+          <div className="folderbar">
+            <Folder />
+            <span className="mono" title={folder}>{folder}</span>
+            <span className="dim">{nf.format(tracks.length)} {tracks.length === 1 ? 'pista' : 'pistas'}, con subcarpetas</span>
+            <button className="btn small" onClick={() => setSelection(new Set(tracks.map((t) => t.id)))} disabled={!tracks.length || tracks.every((t) => selection.has(t.id))}>Seleccionar todas</button>
+            <button className="btn small" onClick={() => pickFolder(null)}>Quitar carpeta</button>
+          </div>
+        )}
         <div className="tablewrap">
           <div className="thead" role="row">
             <input type="checkbox" className="check" aria-label="Seleccionar todo" checked={allSelected} onChange={() => setSelection(allSelected ? new Set() : new Set(rows.map((t) => t.id)))} />
@@ -135,11 +196,11 @@ export default function Tracks({ tracks, selection, setSelection, onSave, pickIm
         </div>
       </div>
       {selected.length > 0 ? (
-        <EditPanel selected={selected} onSave={onSave} pickImage={pickImage} />
+        <EditPanel selected={selected} onSave={onSave} pickImage={pickImage} title={folder && selected.length === tracks.length ? `Carpeta «${baseName(folder)}» · ${nf.format(selected.length)} ${selected.length === 1 ? 'pista' : 'pistas'}` : null} />
       ) : (
         <aside className="panel" style={{ justifyContent: 'center', textAlign: 'center' }}>
           <h2>Selecciona pistas</h2>
-          <span className="note">Elige una o varias filas para editar sus metadatos a la vez. La casilla del encabezado selecciona toda la lista visible.</span>
+          <span className="note">Elige una o varias filas para editar sus metadatos a la vez. La casilla del encabezado selecciona toda la lista visible, y «Por carpeta…» selecciona todas las pistas de una carpeta.</span>
         </aside>
       )}
     </div>
