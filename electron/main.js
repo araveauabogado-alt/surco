@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage,
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Library, inProcessRunner, isAudio } from './library.js';
 import { writeMany } from './tags.js';
@@ -390,12 +391,8 @@ function registerIpc() {
     return pinned;
   });
   ipcMain.handle('mini:layout', async (_e, layout) => {
-    if (miniWin) {
-      const [w, h] = MINI_SIZES[layout] || MINI_SIZES.card;
-      miniWin.setMinimumSize(w, h);
-      miniWin.setSize(w, h);
-    }
     await settings.update({ miniLayout: layout });
+    applyMiniLayout(layout);
     broadcast('settings:changed', settings.data);
     return layout;
   });
@@ -510,7 +507,30 @@ function registerIpc() {
   });
 }
 
-const MINI_SIZES = { card: [320, 548], bar: [470, 76] };
+// La vista tarjeta del mini se diseña a 320 px de ancho y se escala entera
+// (textos, botones y carátula) al cambiar el tamaño de la ventana.
+const MINI_BASE = { w: 320, h: 566 };
+const MINI_LIMITS = { min: 240, max: 520 };
+const MINI_BAR = [470, 76];
+
+function applyMiniLayout(layout) {
+  if (!miniWin) return;
+  if (layout === 'bar') {
+    miniWin.setAspectRatio(0);
+    miniWin.setResizable(false);
+    miniWin.setMinimumSize(MINI_BAR[0], MINI_BAR[1]);
+    miniWin.setMaximumSize(MINI_BAR[0], MINI_BAR[1]);
+    miniWin.setSize(MINI_BAR[0], MINI_BAR[1]);
+    return;
+  }
+  const w = Math.max(MINI_LIMITS.min, Math.min(MINI_LIMITS.max, settings.data.miniWidth || MINI_BASE.w));
+  const ratio = MINI_BASE.w / MINI_BASE.h;
+  miniWin.setResizable(true);
+  miniWin.setMinimumSize(MINI_LIMITS.min, Math.round(MINI_LIMITS.min / ratio));
+  miniWin.setMaximumSize(MINI_LIMITS.max, Math.round(MINI_LIMITS.max / ratio));
+  miniWin.setSize(w, Math.round(w / ratio));
+  miniWin.setAspectRatio(ratio);
+}
 
 function loadRoute(w, hash) {
   if (isDev) return w.loadURL(`${process.env.SURCO_DEV_URL}#${hash}`);
@@ -536,15 +556,15 @@ function openMini() {
     miniWin.focus();
     return;
   }
-  const [w, h] = MINI_SIZES[settings.data.miniLayout] || MINI_SIZES.card;
   const b = settings.data.miniBounds;
   miniWin = new BrowserWindow({
-    width: w,
-    height: h,
+    width: MINI_BASE.w,
+    height: MINI_BASE.h,
     x: b?.x,
     y: b?.y,
     frame: false,
-    resizable: false,
+    resizable: true,
+    thickFrame: true,
     maximizable: false,
     fullscreenable: false,
     skipTaskbar: false,
@@ -554,13 +574,21 @@ function openMini() {
     webPreferences: webPreferences()
   });
   miniWin.setAlwaysOnTop(!!settings.data.miniPinned, 'floating');
+  applyMiniLayout(settings.data.miniLayout);
   loadRoute(miniWin, 'mini');
+  let saveTimer;
   const saveBounds = () => {
-    if (!miniWin) return;
-    const { x, y } = miniWin.getBounds();
-    settings.update({ miniBounds: { x, y } });
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      if (!miniWin || miniWin.isDestroyed()) return;
+      const { x, y, width } = miniWin.getBounds();
+      const patch = { miniBounds: { x, y } };
+      if (settings.data.miniLayout !== 'bar') patch.miniWidth = width;
+      settings.update(patch);
+    }, 400);
   };
   miniWin.on('moved', saveBounds);
+  miniWin.on('resized', saveBounds);
   miniWin.on('closed', () => {
     miniWin = null;
     showMain();
@@ -626,9 +654,37 @@ function updateTray() {
   );
 }
 
-function createTray() {
-  const img = nativeImage.createFromPath(iconPath());
-  tray = new Tray(img.isEmpty() ? img : img.resize({ width: 16, height: 16 }));
+// Ícono de bandeja: solo el logo, claro para barras de tareas oscuras y oscuro para
+// barras claras. Windows guarda el modo de la barra aparte del de las apps.
+function taskbarIsLight() {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve(!nativeTheme.shouldUseDarkColors);
+    execFile('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize', '/v', 'SystemUsesLightTheme'], { windowsHide: true }, (err, out) => {
+      if (err) return resolve(false);
+      const m = /SystemUsesLightTheme\s+REG_DWORD\s+0x(\d+)/i.exec(out);
+      resolve(m ? m[1] !== '0' : false);
+    });
+  });
+}
+
+function trayImage(light) {
+  const variant = light ? 'dark' : 'light';
+  const img = nativeImage.createEmpty();
+  for (const [size, scale] of [[16, 1], [20, 1.25], [24, 1.5], [32, 2], [48, 3]]) {
+    const p = path.join(__dirname, `../build/tray-${variant}-${size}.png`);
+    const one = nativeImage.createFromPath(p);
+    if (!one.isEmpty()) img.addRepresentation({ scaleFactor: scale, width: size, height: size, buffer: one.toPNG() });
+  }
+  return img.isEmpty() ? nativeImage.createFromPath(iconPath()).resize({ width: 16, height: 16 }) : img;
+}
+
+async function refreshTrayIcon() {
+  if (!tray) return;
+  tray.setImage(trayImage(await taskbarIsLight()));
+}
+
+async function createTray() {
+  tray = new Tray(trayImage(await taskbarIsLight()));
   tray.on('click', toggleTrayPopup);
   updateTray();
 }
@@ -700,7 +756,7 @@ app.whenReady().then(async () => {
   registerProtocol();
   registerIpc();
   await createWindow();
-  createTray();
+  await createTray();
   // Atajos globales: Ctrl+Alt+M alterna mini/completo; Ctrl+Alt+T fija el mini encima.
   globalShortcut.register('CommandOrControl+Alt+M', () => (miniWin ? closeMini() : openMini()));
   globalShortcut.register('CommandOrControl+Alt+T', async () => {
@@ -732,7 +788,10 @@ app.whenReady().then(async () => {
   }
 
   systemPreferences.on?.('accent-color-changed', () => broadcast('system:accent', accentColor()));
-  nativeTheme.on('updated', () => broadcast('system:accent', accentColor()));
+  nativeTheme.on('updated', () => {
+    broadcast('system:accent', accentColor());
+    refreshTrayIcon();
+  });
 });
 
 app.on('before-quit', () => {

@@ -173,7 +173,7 @@ input, select { font: inherit; color: var(--text); }
 .mini-t2 { font-size: 12px; color: rgba(240, 242, 244, 0.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-range { width: 100%; background: linear-gradient(to right, #f0f2f4 var(--p, 0%), rgba(255, 255, 255, 0.18) var(--p, 0%)); }
 .mini-range::-webkit-slider-thumb { background: #f0f2f4; }
-.mini-times { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: rgba(240, 242, 244, 0.7); margin-top: 6px; }
+.mini-times { display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 10px; color: rgba(240, 242, 244, 0.7); margin-top: 6px; }
 .mini-controls { display: flex; justify-content: center; align-items: center; gap: 22px; padding: 8px 0 12px; }
 .mini-foot { margin-top: auto; padding: 10px 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); display: flex; justify-content: space-between; gap: 10px; font-family: var(--mono); font-size: 10px; color: rgba(240, 242, 244, 0.7); white-space: nowrap; overflow: hidden; }
 .mini-foot span:first-child { color: #9fe3c6; }
@@ -195,3 +195,12 @@ input, select { font: inherit; color: var(--text); }
 
 .vgrid { flex: 1; min-height: 0; overflow-y: auto; margin-right: -20px; padding-right: 20px; }
 .content.fill > .chips, .content.fill > .head { flex-shrink: 0; }
+.mini-card { position: relative; }
+.mini-t3 { font-size: 12px; color: rgba(240, 242, 244, 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-time { background: transparent; border: 0; padding: 3px 6px; margin-left: -6px; border-radius: 6px; color: inherit; font: inherit; }
+.mini-time:hover { background: rgba(255, 255, 255, 0.1); }
+.mini-pin { position: relative; }
+.mini-tip { position: absolute; left: 0; top: calc(100% + 4px); white-space: nowrap; background: #0e0f11; color: #f0f2f4; font-size: 11px; padding: 5px 8px; border-radius: 6px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4); opacity: 0; pointer-events: none; transition: opacity 0.12s; z-index: 5; }
+.mini-pin:hover .mini-tip, .mini-pin:focus-visible .mini-tip { opacity: 1; }
+.mini-bar .mini-tip { top: auto; bottom: calc(100% + 4px); left: auto; right: 0; }
+.mini-bar .mini-tip { top: 50%; bottom: auto; left: auto; right: calc(100% + 6px); transform: translateY(-50%); }

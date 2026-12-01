@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { coverUrl, fmtTime } from '../util.js';
 import { Disc, Next, Pause, Play, Prev } from '../icons.jsx';
 import { useCoverTint, useShared } from './useShared.js';
@@ -20,6 +21,18 @@ export default function MiniApp({ api, boot }) {
   const pinned = settings.miniPinned;
   const bar = settings.miniLayout === 'bar';
   const pct = state?.duration ? (state.time / state.duration) * 100 : 0;
+  const remaining = settings.miniTimeMode === 'remaining';
+  const elapsedText = remaining ? `−${fmtTime(Math.max(0, (state?.duration || 0) - (state?.time || 0)))}` : fmtTime(state?.time);
+  const toggleTime = () => api.setSettings({ miniTimeMode: remaining ? 'elapsed' : 'remaining' });
+  const albumLine = [t?.album, t?.year].filter(Boolean).join(' · ');
+
+  // La tarjeta se diseña a 320 px y se escala entera según el ancho de la ventana.
+  const [zoom, setZoom] = useState(() => window.innerWidth / 320);
+  useEffect(() => {
+    const onResize = () => setZoom(window.innerWidth / 320);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const PlayBtn = ({ size }) => (
     <button className="mini-play" style={{ width: size, height: size }} onClick={() => cmd('toggle')} aria-label={state?.playing ? 'Pausa' : 'Reproducir'} disabled={!t}>
@@ -29,9 +42,9 @@ export default function MiniApp({ api, boot }) {
 
   const tools = (
     <div className="mini-tools">
-      <button className={`mini-ic ${pinned ? 'on' : ''}`} onClick={() => api.pinMini(!pinned)} aria-pressed={pinned} title={pinned ? 'Fijado encima (Ctrl+Alt+T)' : 'Fijar encima (Ctrl+Alt+T)'}>
+      <button className={`mini-ic mini-pin ${pinned ? 'on' : ''}`} onClick={() => api.pinMini(!pinned)} aria-pressed={pinned} aria-label={pinned ? 'Fijado encima' : 'Fijar encima'}>
         <I d={PIN} size={14} />
-        {!bar && <span>{pinned ? 'Fijado encima' : 'Fijar encima'}</span>}
+        <span className="mini-tip" role="tooltip">{pinned ? 'Fijado encima' : 'Fijar encima'} · Ctrl+Alt+T</span>
       </button>
       <span style={{ flex: 1 }} />
       <button className="mini-ic" onClick={() => api.miniLayout(bar ? 'card' : 'bar')} title={bar ? 'Vista tarjeta' : 'Vista barra'} aria-label={bar ? 'Vista tarjeta' : 'Vista barra'}>
@@ -66,16 +79,20 @@ export default function MiniApp({ api, boot }) {
   }
 
   return (
-    <div className="mini mini-card" style={{ background: tint }}>
+    <div className="mini mini-card" style={{ background: tint, width: 320, height: 566, zoom }}>
       {tools}
       <div className="mini-cover big">{cover ? <img src={cover} alt="" /> : <Disc size={48} />}</div>
       <div className="mini-text" style={{ padding: '16px 20px 4px' }}>
         <div className="mini-t1" style={{ fontSize: 17 }}>{t?.title || 'Nada sonando'}</div>
         <div className="mini-t2" style={{ fontSize: 13 }}>{t?.artist || ''}</div>
+        {albumLine && <div className="mini-t3">{albumLine}</div>}
       </div>
       <div style={{ padding: '8px 20px 0' }}>
         <input className="range mini-range" type="range" min="0" max={state?.duration || 0} step="0.5" value={state?.time || 0} style={{ '--p': pct + '%' }} onChange={(e) => cmd('seek', { value: Number(e.target.value) })} aria-label="Posición" />
-        <div className="mini-times"><span>{fmtTime(state?.time)}</span><span>{fmtTime(state?.duration)}</span></div>
+        <div className="mini-times">
+          <button className="mini-time" onClick={toggleTime} title="Tocar para alternar transcurrido / restante" aria-label={remaining ? 'Tiempo restante; tocar para ver el transcurrido' : 'Tiempo transcurrido; tocar para ver el restante'}>{elapsedText}</button>
+          <span>{fmtTime(state?.duration)}</span>
+        </div>
       </div>
       <div className="mini-controls">
         <button className="mini-ic big" onClick={() => cmd('prev')} aria-label="Anterior" disabled={!t}><Prev /></button>
@@ -84,7 +101,6 @@ export default function MiniApp({ api, boot }) {
       </div>
       <div className="mini-foot">
         <span>{t?.format || ''}</span>
-        <span>{state?.next ? `Siguiente: ${state.next}` : ''}</span>
       </div>
     </div>
   );

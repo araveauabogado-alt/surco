@@ -1,7 +1,7 @@
 {
   "name": "surco",
   "productName": "Surco",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Reproductor y organizador de música local",
   "type": "module",
   "main": "electron/main.js",
@@ -35,9 +35,10 @@
       "electron/**",
       "package.json",
       "build/icon.png",
-      "build/icon.ico",
       "!node_modules/@ffmpeg-installer/linux-*/**",
-      "!node_modules/@ffmpeg-installer/darwin-*/**"
+      "!node_modules/@ffmpeg-installer/darwin-*/**",
+      "build/icon.ico",
+      "build/tray-*.png"
     ],
     "win": {
       "target": [

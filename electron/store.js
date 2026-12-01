@@ -82,7 +82,9 @@ export const DEFAULT_SETTINGS = {
   closeToTray: false,
   miniPinned: false,
   miniLayout: 'card', // card | bar
-  miniBounds: null
+  miniBounds: null,
+  miniWidth: 320,
+  miniTimeMode: 'elapsed' // elapsed | remaining
 };
 
 export class Settings {
