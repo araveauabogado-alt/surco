@@ -41,9 +41,20 @@ export class DecodeStream {
     this.proc = spawn(ffmpegPath, args, { windowsHide: true });
     let err = '';
     this.proc.stderr.on('data', (d) => (err += d));
-    this.proc.on('error', (e) => !this.closed && this.onError(e.code === 'ENOENT' ? new Error('Falta ffmpeg para reproducir.') : e));
+    this.proc.on('error', (e) => {
+      this.exited = true;
+      if (this.closed) return;
+      this.closed = true; // un solo aviso: no debe llegar además un "fin" normal
+      this.onError(e.code === 'ENOENT' ? new Error('Falta ffmpeg para reproducir.') : e);
+    });
     this.proc.stdout.on('data', (d) => this.take(d));
-    this.proc.stdout.on('end', () => this.finish(err));
+    // Se decide al cerrar el proceso (no al terminar stdout): recién ahí están completos
+    // el código de salida y los mensajes de error.
+    this.proc.on('close', (code) => {
+      this.exited = true;
+      this.exitWaiters?.forEach((r) => r());
+      this.finish(code ? err || `ffmpeg terminó con código ${code}` : '');
+    });
     this.pump();
   }
 
@@ -100,5 +111,15 @@ export class DecodeStream {
     try {
       this.proc?.kill();
     } catch {}
+  }
+
+  // Cierra y espera a que ffmpeg suelte el archivo (para poder escribirlo o moverlo).
+  closeAndWait(timeout = 1500) {
+    this.close();
+    if (!this.proc || this.exited) return Promise.resolve();
+    return new Promise((resolve) => {
+      (this.exitWaiters ||= []).push(resolve);
+      setTimeout(resolve, timeout);
+    });
   }
 }

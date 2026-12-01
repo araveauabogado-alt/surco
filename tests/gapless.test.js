@@ -75,3 +75,32 @@ test('adelantar: empieza en el punto pedido', async () => {
   const pcm = await decode(f, 2);
   assert.ok(Math.abs(pcm.length / 2 - 3 * RATE) <= 48);
 });
+
+test('archivo dañado: un solo aviso de error y ningún «fin»', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'surco-bad-'));
+  const f = path.join(dir, 'roto.flac');
+  await fs.writeFile(f, 'esto no es audio');
+  const events = [];
+  await new Promise((resolve) => {
+    const s = new DecodeStream({ file: f, rate: RATE, onChunk: () => events.push('pcm'), onEnd: () => events.push('end'), onError: () => events.push('error') });
+    s.more(RATE);
+    s.open();
+    setTimeout(resolve, 1500);
+  });
+  assert.deepEqual(events, ['error']);
+});
+
+test('closeAndWait: ffmpeg suelta el archivo antes de continuar', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'surco-free-'));
+  const f = path.join(dir, 'a.flac');
+  ff(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=120', '-c:a', 'flac', f]);
+  let ended = false;
+  const s = new DecodeStream({ file: f, rate: RATE, onChunk: () => {}, onEnd: () => (ended = true), onError: () => {} });
+  s.more(RATE); // pide solo 1 s: ffmpeg queda vivo, en pausa, con el archivo abierto
+  await s.open();
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(s.exited, undefined);
+  await s.closeAndWait();
+  assert.equal(s.exited, true);
+  assert.equal(ended, false, 'cerrar no cuenta como fin de pista');
+});

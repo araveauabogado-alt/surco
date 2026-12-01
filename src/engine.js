@@ -43,6 +43,11 @@ class SurcoPcm extends AudioWorkletProcessor {
       const s = this.q[0];
       if (s.end) {
         this.q.shift();
+        if (s.gen !== this.cur) {
+          // Pista sin audio (archivo dañado o vacío): cuenta como iniciada y terminada.
+          this.cur = s.gen; this.played = 0;
+          this.port.postMessage({ type: 'started', gen: s.gen });
+        }
         this.endedGen = s.gen;
         this.port.postMessage({ type: 'ended', gen: s.gen });
         continue;
@@ -128,9 +133,12 @@ export class Engine {
 
   // --- Mensajes del proceso principal (muestras decodificadas)
   fromMain(m) {
+    if (m.type === 'suspend') return this.onSuspend(m.gens);
+    if (m.type === 'resume') return this.onResume();
     const s = m.gen === this.cur?.gen ? this.cur : m.gen === this.next?.gen ? this.next : null;
     if (!s) return; // de una pista que ya se descartó
     if (m.type === 'pcm') {
+      this.failStreak = 0;
       s.received += m.buf.byteLength / 8;
       this.node.port.postMessage({ type: 'pcm', gen: m.gen, buf: m.buf }, [m.buf]);
     } else if (m.type === 'end') {
@@ -138,15 +146,42 @@ export class Engine {
       this.node.port.postMessage({ type: 'end', gen: m.gen });
       if (s === this.cur) this.openNext();
     } else if (m.type === 'error') {
-      if (s === this.cur) {
-        this.ev.onError(m.message);
-        s.ended = true;
-        this.node.port.postMessage({ type: 'end', gen: m.gen });
-        this.openNext();
-      } else {
-        this.next = null;
-      }
+      // Un archivo que no se puede decodificar se trata como una pista vacía: se salta
+      // y la cola sigue. Tres fallos seguidos (p. ej. falta ffmpeg) detienen todo.
+      this.failStreak = (this.failStreak || 0) + 1;
+      this.ev.onError(s === this.cur && this.failStreak === 1 ? m.message : `No se pudo reproducir «${s.track.title}»; se saltó.`);
+      if (this.failStreak >= 3) return this.halt();
+      s.ended = true;
+      this.node.port.postMessage({ type: 'end', gen: m.gen });
+      if (s === this.cur) this.openNext();
     }
+  }
+
+  halt() {
+    this.stopAll();
+    this.finished = true;
+    this.ctx.suspend();
+    this.paused = true;
+    this.ev.onState(false);
+    this.ev.onEnded();
+  }
+
+  // El proceso principal cerró decodificadores para escribir o mover archivos.
+  onSuspend(gens) {
+    if (this.cur && gens.includes(this.cur.gen)) {
+      this.held = { track: this.cur.track, at: this.position(), paused: this.paused };
+      this.stopAll();
+    } else if (this.next && gens.includes(this.next.gen)) {
+      this.node.port.postMessage({ type: 'drop', gen: this.next.gen });
+      this.next = null;
+    }
+  }
+
+  onResume() {
+    const h = this.held;
+    this.held = null;
+    if (h) this.play(h.track, h.at, !h.paused).then(() => this.openNext());
+    else this.openNext();
   }
 
   // --- Mensajes del AudioWorklet (posición y cambios de pista)
@@ -155,7 +190,7 @@ export class Engine {
       this.buffered = m.buffered;
       if (this.cur && m.gen === this.cur.gen) {
         this.played = m.frames;
-        this.ev.onTime(this.cur.start + m.frames / this.rate);
+        if (!this.seekTimer) this.ev.onTime(this.cur.start + m.frames / this.rate);
       }
       this.refill();
     } else if (m.type === 'started') {
@@ -164,17 +199,25 @@ export class Engine {
         this.cur = { ...this.next, start: 0 };
         this.next = null;
         this.played = 0;
-        this.ev.onStarted(this.cur.track);
+        // El reproductor avanza su índice y dice qué pista va después, en el mismo
+        // paso: así no se llega a preparar una "siguiente" equivocada.
+        const nxt = this.ev.onStarted(this.cur.track);
+        if (nxt !== undefined) this.wantNext = nxt;
         if (this.cur.ended) this.openNext();
       }
     } else if (m.type === 'drained') {
-      if (this.cur && m.gen === this.cur.gen && !this.next) {
+      // Se espera un instante antes de dar la cola por terminada: puede venir en
+      // camino una pista siguiente (por ejemplo, tras saltar un archivo dañado).
+      const gen = m.gen;
+      clearTimeout(this.drainTimer);
+      this.drainTimer = setTimeout(() => {
+        if (!this.cur || this.cur.gen !== gen || this.next) return;
         this.finished = true; // terminó la cola: al tocar play se vuelve a empezar la pista
         this.ctx.suspend();
         this.paused = true;
         this.ev.onState(false);
         this.ev.onEnded();
-      }
+      }, 350);
     }
   }
 
@@ -214,6 +257,11 @@ export class Engine {
   // Empieza a reproducir una pista (desde `start` segundos).
   async play(track, start = 0, autoplay = true) {
     await this.ready;
+    clearTimeout(this.seekTimer);
+    clearTimeout(this.drainTimer);
+    this.seekTimer = null;
+    this.seekTo = null;
+    this.held = null;
     this.stopAll();
     this.finished = false;
     this.cur = this.open(track, start);
@@ -251,15 +299,25 @@ export class Engine {
     this.ev.onState(false);
   }
 
-  async seek(t) {
+  // Al arrastrar la barra llegan decenas de saltos por segundo; cada uno reinicia
+  // ffmpeg, así que se agrupan y solo se ejecuta el último.
+  seek(t) {
     if (!this.cur) return;
-    const wasPaused = this.paused;
-    const track = this.cur.track;
-    await this.play(track, Math.max(0, t), !wasPaused);
-    this.openNext();
+    this.seekTo = Math.max(0, t);
+    if (this.seekTimer) return;
+    this.seekTimer = setTimeout(async () => {
+      this.seekTimer = null;
+      const cur = this.cur;
+      const to = this.seekTo;
+      if (!cur || to == null) return;
+      const wasPaused = this.paused;
+      await this.play(cur.track, to, !wasPaused);
+      this.openNext();
+    }, 90);
   }
 
   position() {
+    if (this.seekTo != null) return this.seekTo;
     return this.cur ? this.cur.start + (this.played || 0) / (this.rate || 48000) : 0;
   }
 

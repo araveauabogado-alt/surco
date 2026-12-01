@@ -46,12 +46,17 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
           }
         },
         onStarted: () => {
-          // La siguiente pista empezó sin corte: se avanza el índice.
-          const { queue: q, index: i, repeat: r } = state.current;
+          // La siguiente pista empezó sin corte: se avanza el índice y se le dice al
+          // motor cuál viene después.
+          const { queue: q, index: i, repeat: r, tracksById: byId } = state.current;
           const n = nextIndex(q, i, r);
           counted.current = null;
           setTime(0);
-          if (n >= 0) setIndex(n);
+          if (n < 0) return null;
+          state.current = { ...state.current, index: n };
+          setIndex(n);
+          const nn = nextIndex(q, n, r);
+          return nn >= 0 ? byId.get(q[nn]) || null : null;
         },
         onEnded: () => setPlaying(false),
         onError: (msg) => setError(msg),
@@ -121,11 +126,15 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
       const { queue: q, index: i, repeat: r } = state.current;
       if (!q.length) return;
       if (dir < 0 && engine.position() > 3) {
+        setTime(0);
         engine.seek(0);
         return;
       }
       let n = i + dir;
-      if (n >= q.length) n = r === 'all' ? 0 : q.length - 1;
+      if (n >= q.length) {
+        if (r !== 'all') return; // en la última pista, «siguiente» no hace nada
+        n = 0;
+      }
       if (n < 0) n = 0;
       state.current = { ...state.current, index: n };
       setIndex(n);

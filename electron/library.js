@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import fss from 'node:fs';
 import path from 'node:path';
-import { readJsonSafe, writeJson } from './store.js';
+import { readJsonSafe } from './store.js';
 import { scanFiles, readTrack, isAudio as _isAudio, albumKey as _albumKey, albumArtistOf as _albumArtistOf, VARIOUS as _VARIOUS, sha1 as _sha1, AUDIO_EXT as _AUDIO_EXT } from './reader.js';
 
 export const isAudio = _isAudio;
@@ -67,33 +67,54 @@ export class Library {
     // Nunca dos escrituras a la vez.
     while (this.saving) await this.saving;
     this.lastSave = Date.now();
-    this.saving = writeJson(this.cacheFile, {
+    this.dirty = false;
+    const data = JSON.stringify({
       version: CACHE_VERSION,
       savedAt: new Date().toISOString(),
       tracks: [...this.tracks.values()],
       covers: this.covers,
       coverRev: this.coverRev,
       coverColor: this.coverColor
-    }).finally(() => (this.saving = null));
+    });
+    this.saving = (async () => {
+      const tmp = `${this.cacheFile}.${process.pid}.tmp`;
+      await fs.mkdir(path.dirname(this.cacheFile), { recursive: true });
+      await fs.writeFile(tmp, data);
+      // Si mientras tanto la app guardó al cerrar, esta copia ya es vieja: se descarta.
+      if (this.closedSync) return fs.rm(tmp, { force: true });
+      try {
+        await fs.rm(`${this.cacheFile}.bak`, { force: true });
+        await fs.rename(this.cacheFile, `${this.cacheFile}.bak`);
+      } catch {}
+      if (this.closedSync) return fs.rm(tmp, { force: true });
+      await fs.rename(tmp, this.cacheFile);
+    })().finally(() => (this.saving = null));
     await this.saving;
   }
 
   // Guardado inmediato y síncrono al cerrar la app si quedó algo pendiente.
+  // También cubre un guardado que quedó a medias al cerrar (si no, se perdería).
   saveSync() {
-    if (!this.saveTimer) return;
+    if (!this.dirty && !this.saving) return;
+    this.dirty = false;
+    this.closedSync = true;
     clearTimeout(this.saveTimer);
     this.saveTimer = null;
     const tmp = `${this.cacheFile}.sync.tmp`;
     fss.writeFileSync(tmp, JSON.stringify({ version: CACHE_VERSION, savedAt: new Date().toISOString(), tracks: [...this.tracks.values()], covers: this.covers, coverRev: this.coverRev, coverColor: this.coverColor }));
+    // El guardado asíncrono pudo dejar el principal ya movido a ".bak": solo se rota si existe.
     try {
-      fss.rmSync(`${this.cacheFile}.bak`, { force: true });
-      fss.renameSync(this.cacheFile, `${this.cacheFile}.bak`);
+      if (fss.existsSync(this.cacheFile)) {
+        fss.rmSync(`${this.cacheFile}.bak`, { force: true });
+        fss.renameSync(this.cacheFile, `${this.cacheFile}.bak`);
+      }
     } catch {}
     fss.renameSync(tmp, this.cacheFile);
   }
 
   // Guarda pronto, pero como mucho una vez cada pocos segundos.
   saveSoon() {
+    this.dirty = true;
     if (this.saveTimer) return;
     const wait = Math.max(0, SAVE_EVERY_MS - (Date.now() - this.lastSave));
     this.saveTimer = setTimeout(() => this.save().catch(() => {}), wait);

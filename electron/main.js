@@ -47,6 +47,7 @@ let mb;
 let autofillJob = null;
 const proposals = new Map(); // id de álbum → propuesta vigente
 let enginePort = null;
+let enginePost = () => {};
 const decoders = new Map(); // gen → DecodeStream
 
 // Motor de reproducción: la ventana pide pistas por un MessagePort y recibe PCM.
@@ -79,7 +80,7 @@ function connectEngine(sender) {
         onError: (err) => {
           decoders.delete(m.gen);
           log.warn('No se pudo reproducir', file, err);
-          post({ type: 'error', gen: m.gen, message: 'No se pudo reproducir este archivo.' });
+          post({ type: 'error', gen: m.gen, message: /^Falta ffmpeg/.test(err?.message || '') ? err.message : 'No se pudo reproducir este archivo.' });
         }
       });
       decoders.set(m.gen, d);
@@ -91,8 +92,42 @@ function connectEngine(sender) {
       decoders.delete(m.gen);
     }
   });
+  enginePost = post;
   port1.start();
   sender.postMessage('engine:port', null, [port2]);
+}
+
+// Antes de escribir, mover o borrar archivos se cierran los decodificadores que los
+// tengan abiertos y se espera a que ffmpeg termine: en Windows un archivo abierto no
+// se puede renombrar ni borrar. El motor retoma donde iba con resumeEngine().
+async function freeFiles(paths) {
+  const set = paths && new Set(paths.map((p) => path.resolve(p)));
+  const gens = [];
+  const waits = [];
+  for (const [gen, d] of decoders) {
+    if (set && !set.has(path.resolve(d.file))) continue;
+    gens.push(gen);
+    waits.push(d.closeAndWait());
+    decoders.delete(gen);
+  }
+  if (!gens.length) return;
+  enginePost({ type: 'suspend', gens });
+  await Promise.all(waits);
+}
+
+function resumeEngine() {
+  enginePost({ type: 'resume' });
+}
+
+const FREEING = new Set(['tags:write', 'organize:apply', 'organize:undo', 'files:trash', 'autofill:apply', 'autofill:undo']);
+function handle(channel, fn) {
+  ipcMain.handle(channel, !FREEING.has(channel) ? fn : async (...args) => {
+    try {
+      return await fn(...args);
+    } finally {
+      resumeEngine();
+    }
+  });
 }
 const recentlyWritten = new Map(); // rutas que escribió la propia app → no reaccionar a su evento
 
@@ -372,8 +407,9 @@ function registerIpc() {
   });
 
   // items: [{ id, changes }]; cover: ruta de imagen, null para quitarla, undefined para no tocarla.
-  ipcMain.handle('tags:write', async (_e, { items, cover }) => {
+  handle('tags:write', async (_e, { items, cover }) => {
     const resolved = items.map((it) => ({ path: byId.get(it.id), changes: it.changes })).filter((it) => it.path);
+    await freeFiles(resolved.map((r) => r.path));
     markWritten(resolved.map((r) => r.path));
     const res = writeMany(resolved, cover, (p) => send('task:progress', { label: 'Guardando etiquetas', ...p }));
     const delta = await library.refresh(res.ok, { coverChanged: cover !== undefined });
@@ -397,9 +433,10 @@ function registerIpc() {
     return { rows, files: moves.reduce((n, m) => n + (m.tracks?.length || 1), 0), skipped: skipped.length };
   });
 
-  ipcMain.handle('organize:apply', async (_e, opts) => {
+  handle('organize:apply', async (_e, opts) => {
     const { moves } = makePlan(opts);
     stopWatcher();
+    await freeFiles(null);
     try {
       const res = await organizer.apply(moves, { moveSidecars: settings.data.moveSidecars }, (p) => send('task:progress', { label: 'Organizando archivos', ...p }));
       pushDelta(await library.movePaths(res.moved));
@@ -412,8 +449,9 @@ function registerIpc() {
 
   ipcMain.handle('organize:history', () => organizer.history());
 
-  ipcMain.handle('organize:undo', async (_e, id) => {
+  handle('organize:undo', async (_e, id) => {
     stopWatcher();
+    await freeFiles(null);
     try {
       const res = await organizer.undo(id);
       pushDelta(await library.movePaths(res.reverted));
@@ -494,9 +532,10 @@ function registerIpc() {
 
   // Envía archivos a la papelera de Windows (se pueden recuperar desde ahí).
   // `merge` indica a qué pista pasan las reproducciones de cada archivo borrado.
-  ipcMain.handle('files:trash', async (_e, { ids, merge = {} }) => {
+  handle('files:trash', async (_e, { ids, merge = {} }) => {
     const ok = [];
     const failed = [];
+    await freeFiles(ids.map((id) => byId.get(id)).filter(Boolean));
     for (const id of ids) {
       const p = byId.get(id);
       if (!p) continue;
@@ -568,7 +607,7 @@ function registerIpc() {
   });
 
   // Aplica lo aprobado. items: [{ id: álbum, keys: [campos elegidos] }]
-  ipcMain.handle('autofill:apply', async (_e, items) => {
+  handle('autofill:apply', async (_e, items) => {
     const byIdMap = new Map(library.snapshot().map((t) => [t.id, t]));
     const undo = { at: new Date().toISOString(), albums: 0, items: [], covers: [] };
     const okPaths = [];
@@ -594,6 +633,7 @@ function registerIpc() {
       if (coverFile) for (const tid of p.trackIds) if (!targets.has(tid) && byIdMap.get(tid)) targets.set(tid, { id: tid, path: byIdMap.get(tid).path, changes: {}, before: {} });
       const writes = [...targets.values()];
       if (!writes.length) continue;
+      await freeFiles(writes.map((w) => w.path));
       markWritten(writes.map((w) => w.path));
       const res = writeMany(writes.map((w) => ({ path: w.path, changes: w.changes })), coverFile, (pr) => send('task:progress', { label: 'Completando datos', ...pr }));
       okPaths.push(...res.ok);
@@ -618,11 +658,12 @@ function registerIpc() {
 
   ipcMain.handle('autofill:history', () => listUndo(path.join(app.getPath('userData'), 'autofill-undo')));
 
-  ipcMain.handle('autofill:undo', async (_e, id) => {
+  handle('autofill:undo', async (_e, id) => {
     const file = path.join(app.getPath('userData'), 'autofill-undo', `${id}.json`);
     const data = await readJsonSafe(file, null);
     if (!data.data) throw new Error('No se encontró esa operación.');
     const items = data.data.items;
+    await freeFiles(items.map((i) => i.path));
     markWritten(items.map((i) => i.path));
     const res = writeMany(items.filter((i) => Object.keys(i.before).length).map((i) => ({ path: i.path, changes: i.before })), undefined);
     // Las carátulas agregadas se quitan.
@@ -981,6 +1022,9 @@ app.on('before-quit', () => {
 });
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+  // Ningún ffmpeg debe quedar vivo (y con archivos abiertos) después de cerrar.
+  for (const d of decoders.values()) d.close();
+  decoders.clear();
   try {
     plays?.saveNow();
     library?.saveSync();

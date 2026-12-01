@@ -77,3 +77,18 @@ test('una lectura interrumpida conserva lo ya leído', async () => {
   await again.load();
   assert.equal(again.tracks.size, 4, 'lo leído antes de la caída quedó guardado');
 });
+
+test('al cerrar se guarda aunque haya un guardado a medias', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'surco-quit-'));
+  const lib = new Library(dir);
+  await lib.load();
+  lib.tracks.set('/m/a.flac', { id: 'a', path: '/m/a.flac', title: 'A' });
+  const pending = lib.save(); // guardado asíncrono en curso…
+  lib.tracks.set('/m/b.flac', { id: 'b', path: '/m/b.flac', title: 'B' });
+  lib.saveSoon(); // …y un cambio posterior todavía sin guardar
+  lib.saveSync(); // cierre de la app
+  await pending.catch(() => {});
+  const again = new Library(dir);
+  await again.load();
+  assert.equal(again.tracks.size, 2);
+});
