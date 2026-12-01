@@ -7,10 +7,11 @@ const MISSING_LABEL = { year: 'año', genre: 'género', albumArtist: 'artista de
 function badgeOf(p, status) {
   if (status === 'done') return ['Aplicado', 'ok'];
   if (status === 'skip') return ['Omitido', 'muted'];
-  if (!p) return ['Buscando…', 'muted'];
-  if (p.error) return ['Sin conexión', 'warn'];
+  if (!p) return ['…', 'muted'];
+  if (p.remote === 'pending') return ['En cola', 'muted'];
+  if (p.remote === 'error') return ['Sin conexión', 'warn'];
   if (!p.fields.length) return ['Nada que agregar', 'muted'];
-  if (!p.releaseId) return ['Local', 'muted'];
+  if (!p.releaseId) return ['Local', 'ok'];
   return [`${p.score} %`, p.score >= 90 ? 'ok' : 'warn'];
 }
 
@@ -29,6 +30,8 @@ export default function Autofill({ api }) {
   useEffect(() => {
     const offs = [
       api.onAutofillResult((p) => setProps((s) => ({ ...s, [p.id]: p }))),
+      // Las propuestas locales nunca reemplazan un resultado de MusicBrainz que ya llegó.
+      api.onAutofillResults((list) => setProps((s) => ({ ...Object.fromEntries(list.map((p) => [p.id, p])), ...s }))),
       api.onAutofillProgress((p) => setProgress(p))
     ];
     api.autofillHistory().then(setHistory);
@@ -77,10 +80,11 @@ export default function Autofill({ api }) {
     }
   };
 
-  const approveHigh = () => {
-    const items = Object.values(props)
-      .filter((x) => !status[x.id] && x.releaseId && x.score >= 90 && x.fields.length)
-      .map((x) => ({ id: x.id, keys: x.fields.filter((f) => !off[`${x.id}:${f.key}`]).map((f) => f.key) }));
+  const keysOf = (x) => x.fields.filter((f) => !off[`${x.id}:${f.key}`]).map((f) => f.key);
+  const isHigh = (x) => !status[x.id] && x.remote === 'done' && x.releaseId && x.score >= 90 && x.fields.length;
+  const isLocal = (x) => !status[x.id] && x.remote === 'none' && x.fields.length;
+  const approve = (pred) => {
+    const items = Object.values(props).filter(pred).map((x) => ({ id: x.id, keys: keysOf(x) })).filter((it) => it.keys.length);
     if (items.length) apply(items);
   };
 
@@ -91,7 +95,9 @@ export default function Autofill({ api }) {
     setBusy(false);
   };
 
-  const highCount = Object.values(props).filter((x) => !status[x.id] && x.releaseId && x.score >= 90 && x.fields.length).length;
+  const highCount = Object.values(props).filter(isHigh).length;
+  const localCount = Object.values(props).filter(isLocal).length;
+  const pendingRemote = Object.values(props).filter((x) => x.remote === 'pending').length;
 
   if (!albums) {
     return (
@@ -115,14 +121,17 @@ export default function Autofill({ api }) {
           <button className={`chip ${filter === 'all' ? 'on' : ''}`} onClick={() => setFilter('all')}>Todos ({nf.format(albums.length)})</button>
           {progress?.running ? (
             <span className="dim" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              Consultando {nf.format(progress.done)} de {nf.format(progress.total)}…
+              MusicBrainz: {nf.format(progress.done)} de {nf.format(progress.total)}…
               <button className="btn small" onClick={() => api.autofillCancel()}>Detener</button>
             </span>
           ) : (
-            <span className="dim">{progress?.cancelled ? 'Búsqueda detenida.' : 'Búsqueda terminada.'} <button className="btn small" onClick={start}>Buscar de nuevo</button></span>
+            <span className="dim">{progress?.cancelled ? `Búsqueda detenida (${nf.format(pendingRemote)} sin consultar).` : 'Búsqueda terminada.'} <button className="btn small" onClick={start}>Buscar de nuevo</button></span>
           )}
         </div>
-        <button className="btn" disabled={!highCount || busy} onClick={approveHigh}>Aprobar los {nf.format(highCount)} con coincidencia ≥ 90 %</button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn" disabled={!localCount || busy} onClick={() => approve(isLocal)} title="Álbumes que se completan sin internet (total de pistas, números desde el nombre de archivo, año de la carpeta…)">Aprobar los {nf.format(localCount)} locales</button>
+          <button className="btn" disabled={!highCount || busy} onClick={() => approve(isHigh)}>Aprobar los {nf.format(highCount)} con coincidencia ≥ 90 %</button>
+        </div>
       </div>
       {msg && <span className="note" role="status">{msg}</span>}
 
@@ -174,6 +183,7 @@ export default function Autofill({ api }) {
                 )}
               </label>
 
+              {p.remote === 'pending' && <span className="note">En cola para consultar MusicBrainz (año, género o carátula). Mientras tanto ya puedes aplicar lo que se dedujo sin internet.</span>}
               {p.fields.length ? (
                 <div className="aftable">
                   <div className="afrow afhead"><span /><span>Campo</span><span>Actual</span><span>Propuesto</span><span>Origen</span></div>

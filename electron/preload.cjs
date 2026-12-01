@@ -58,5 +58,6 @@ contextBridge.exposeInMainWorld('surco', {
   autofillHistory: () => ipcRenderer.invoke('autofill:history'),
   autofillUndo: (id) => ipcRenderer.invoke('autofill:undo', id),
   onAutofillResult: on('autofill:result'),
+  onAutofillResults: on('autofill:results'),
   onAutofillProgress: on('autofill:progress')
 });

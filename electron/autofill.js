@@ -139,6 +139,16 @@ export function localGuess(album) {
   }
   const disc = /(?:cd|disc|disco)\s*[-_.]?\s*(\d{1,2})/i.exec(name);
   if (disc) out.discNo = Number(disc[1]);
+  // Total de pistas por disco: las pistas del álbum en la carpeta (o el número de
+  // pista más alto, si es mayor, por si falta algún archivo).
+  out.totals = {};
+  const byDisc = new Map();
+  for (const t of album.tracks) {
+    const d = t.discNo || 1;
+    if (!byDisc.has(d)) byDisc.set(d, []);
+    byDisc.get(d).push(t);
+  }
+  for (const [d, ts] of byDisc) out.totals[d] = Math.max(ts.length, ...ts.map((t) => t.trackNo || 0));
   // Número de pista desde el nombre del archivo ("03 Título.flac", "3-03 Título").
   out.trackNos = {};
   for (const t of album.tracks) {
@@ -254,20 +264,42 @@ export function buildProposal(album, { rel = null, score = 0, candidates = [], l
   // Números de pista desde el nombre del archivo, si MusicBrainz no los dio.
   for (const t of ts) {
     const g = local.trackNos?.[t.id];
-    if (!t.trackNo && g && !trackChanges[t.id]?.trackNo) trackChanges[t.id] = { ...(trackChanges[t.id] || {}), trackNo: String(g.trackNo), ...(g.discNo && !t.discNo ? { discNo: String(g.discNo) } : {}) };
+    if (!t.trackNo && g && !trackChanges[t.id]?.trackNo) trackChanges[t.id] = { ...(trackChanges[t.id] || {}), trackNo: String(g.trackNo), _noLocal: true, ...(g.discNo && !t.discNo ? { discNo: String(g.discNo) } : {}) };
   }
   if (!rel && local.discNo && ts.some((t) => !t.discNo)) add('discNo', local.discNo, 'Nombre de carpeta');
-  const changedTracks = Object.keys(trackChanges).length;
-  if (changedTracks) {
-    const nos = Object.values(trackChanges).map((c) => Number(c.trackNo)).filter(Boolean).sort((a, b) => a - b);
+  // Total de pistas calculado con las pistas de la carpeta, si MusicBrainz no lo dio.
+  for (const t of ts) {
+    if (t.trackTotal || trackChanges[t.id]?.trackTotal) continue;
+    const disc = Number(trackChanges[t.id]?.discNo || t.discNo || 1);
+    const total = local.totals?.[disc];
+    if (total) trackChanges[t.id] = { ...(trackChanges[t.id] || {}), trackTotal: String(total), _totalLocal: true };
+  }
+  const withNo = Object.values(trackChanges).filter((c) => c.trackNo);
+  if (withNo.length) {
+    const nos = withNo.map((c) => Number(c.trackNo)).sort((a, b) => a - b);
     const missingNos = ts.filter((t) => !t.trackNo).length;
     fields.push({
-      key: 'tracks',
-      label: 'N.º de pista y total',
-      current: missingNos ? `${missingNos} de ${ts.length} sin número` : 'incompleto',
-      proposed: nos.length ? `${String(nos[0]).padStart(2, '0')} al ${String(nos[nos.length - 1]).padStart(2, '0')} (${changedTracks} ${changedTracks === 1 ? 'pista' : 'pistas'})` : `${changedTracks} pistas`,
-      source: rel ? 'MusicBrainz' : 'Nombre de archivo'
+      key: 'trackNo',
+      label: 'N.º de pista',
+      current: `${missingNos} de ${ts.length} sin número`,
+      proposed: `${String(nos[0]).padStart(2, '0')} al ${String(nos[nos.length - 1]).padStart(2, '0')} (${withNo.length} ${withNo.length === 1 ? 'pista' : 'pistas'})`,
+      source: rel && withNo.some((c) => !c._noLocal) ? 'MusicBrainz' : 'Nombre de archivo'
     });
+  }
+  const withTotal = Object.values(trackChanges).filter((c) => c.trackTotal);
+  if (withTotal.length) {
+    const totals = [...new Set(withTotal.map((c) => c.trackTotal))];
+    fields.push({
+      key: 'trackTotal',
+      label: 'Total de pistas',
+      current: '—',
+      proposed: totals.length === 1 ? totals[0] : totals.join(' / ') + ' (por disco)',
+      source: withTotal.every((c) => c._totalLocal) ? 'Pistas en la carpeta' : 'MusicBrainz'
+    });
+  }
+  for (const c of Object.values(trackChanges)) {
+    delete c._totalLocal;
+    delete c._noLocal;
   }
   let cover = null;
   if (!album.coverId && rel && rel['cover-art-archive']?.front !== false) {
@@ -291,6 +323,21 @@ export function buildProposal(album, { rel = null, score = 0, candidates = [], l
   };
 }
 
+// ¿Hace falta consultar internet? Solo si falta algo que no se puede deducir localmente:
+// año (si la carpeta no lo dice), género, carátula o un artista del álbum dudoso.
+export function needsRemote(album, local = localGuess(album)) {
+  const miss = new Set(missingOf(album));
+  if (miss.has('genre') || miss.has('cover')) return true;
+  if (miss.has('year') && !local.year) return true;
+  if (miss.has('albumArtist') && !local.albumArtist) return true;
+  return false;
+}
+
+// Propuesta solo con deducciones locales (instantánea).
+export function proposeLocal(album) {
+  return { ...buildProposal(album, { local: localGuess(album) }), remote: needsRemote(album) ? 'pending' : 'none' };
+}
+
 // Busca un álbum en MusicBrainz y devuelve la propuesta.
 export async function proposeFor(album, mb, { releaseId } = {}) {
   const local = localGuess(album);
@@ -309,9 +356,9 @@ export async function proposeFor(album, mb, { releaseId } = {}) {
       score = chosen.score;
     }
   } catch (e) {
-    return { ...buildProposal(album, { local }), error: String(e.message || e) };
+    return { ...buildProposal(album, { local }), error: String(e.message || e), remote: 'error' };
   }
-  return buildProposal(album, { rel, score, candidates, local });
+  return { ...buildProposal(album, { rel, score, candidates, local }), remote: 'done' };
 }
 
 // Convierte una propuesta aprobada (con los campos elegidos) en cambios por pista.
@@ -324,10 +371,14 @@ export function changesFor(proposal, tracksById, selectedKeys) {
     const ch = {};
     for (const f of proposal.fields) {
       if (!sel.has(f.key)) continue;
-      if (['albumArtist', 'year', 'genre', 'discNo', 'trackTotal'].includes(f.key) && !t[f.key]) ch[f.key] = f.proposed;
+      if (['albumArtist', 'year', 'genre', 'discNo'].includes(f.key) && !t[f.key]) ch[f.key] = f.proposed;
       if (f.key === 'compilation') ch.compilation = '1';
     }
-    if (sel.has('tracks') && proposal.trackChanges[id]) for (const [k, v] of Object.entries(proposal.trackChanges[id])) if (!t[k]) ch[k] = v;
+    const tc = proposal.trackChanges[id];
+    if (tc) {
+      if (sel.has('trackNo')) for (const k of ['trackNo', 'discNo']) if (tc[k] && !t[k]) ch[k] = tc[k];
+      if (sel.has('trackTotal') && tc.trackTotal && !t.trackTotal) ch.trackTotal = tc.trackTotal;
+    }
     if (Object.keys(ch).length) items.push({ id, path: t.path, changes: ch, before: Object.fromEntries(Object.keys(ch).map((k) => [k, k === 'compilation' ? (t.compilation ? '1' : '0') : t[k] ?? ''])) });
   }
   return items;

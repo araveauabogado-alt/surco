@@ -10,7 +10,7 @@ import { Organizer, plan, planFolders } from './organize.js';
 import { Settings, dailyBackup, readJsonSafe, writeJson } from './store.js';
 import { Thumbs } from './thumbs.js';
 import { Logger } from './logger.js';
-import { MusicBrainz, changesFor, groupAlbums as groupForAutofill, listUndo, missingOf, proposeFor, saveUndo } from './autofill.js';
+import { MusicBrainz, changesFor, groupAlbums as groupForAutofill, listUndo, missingOf, proposeFor, proposeLocal, saveUndo } from './autofill.js';
 import { Transcoder, needsTranscode } from './transcode.js';
 import { FingerprintCache } from './fingerprint.js';
 import { byAudio, byHash, byTags, quality } from './duplicates.js';
@@ -474,10 +474,17 @@ function registerIpc() {
       .filter((a) => a.missing.length && (!onlyIds || onlyIds.includes(a.id)));
     const list = albums.map((a) => ({ id: a.id, title: a.title, artist: a.artist, dir: a.dir, coverId: a.coverId, missing: a.missing, tracks: a.tracks.length }));
     proposals.clear();
+    // 1) Lo que se puede deducir sin internet sale de inmediato, para todos los álbumes.
+    const locals = albums.map((a) => proposeLocal(a));
+    for (const p of locals) proposals.set(p.id, p);
+    // 2) Solo se consulta MusicBrainz para los que necesitan algo que no se puede deducir.
+    const remote = albums.filter((a, i) => locals[i].remote === 'pending');
+    send('autofill:results', locals);
     (async () => {
       let done = 0;
       let errors = 0;
-      for (const a of albums) {
+      send('autofill:progress', { done: 0, total: remote.length, running: remote.length > 0 });
+      for (const a of remote) {
         if (job.cancelled) break;
         const p = await proposeFor(a, mb);
         if (p.error) {
@@ -487,11 +494,11 @@ function registerIpc() {
         proposals.set(a.id, p);
         done++;
         send('autofill:result', p);
-        send('autofill:progress', { done, total: albums.length, running: true });
+        send('autofill:progress', { done, total: remote.length, running: true });
         if (done % 10 === 0) mb.saveCache().catch(() => {});
       }
       await mb.saveCache().catch(() => {});
-      send('autofill:progress', { done, total: albums.length, running: false, cancelled: job.cancelled });
+      send('autofill:progress', { done, total: remote.length, running: false, cancelled: job.cancelled });
       if (autofillJob === job) autofillJob = null;
     })().catch((e) => log.error('autocompletar', e));
     return list;

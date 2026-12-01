@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Library } from '../electron/library.js';
 import { writeMany } from '../electron/tags.js';
-import { MusicBrainz, changesFor, groupAlbums, localGuess, missingOf, proposeFor, scoreCandidate } from '../electron/autofill.js';
+import { MusicBrainz, changesFor, groupAlbums, localGuess, missingOf, needsRemote, proposeFor, proposeLocal, scoreCandidate } from '../electron/autofill.js';
 
 const ff = (args) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args]);
 
@@ -70,7 +70,8 @@ test('autocompletar: propone lo que falta, empareja pistas y se aplica', async (
   assert.equal(byKey.year.proposed, '2019');
   assert.equal(byKey.genre.proposed, 'Indie rock');
   assert.equal(byKey.albumArtist.proposed, 'Los Faros del Sur');
-  assert.ok(byKey.tracks && byKey.cover);
+  assert.ok(byKey.trackNo && byKey.trackTotal && byKey.cover);
+  assert.equal(byKey.trackTotal.proposed, '3');
   assert.equal(Object.keys(p.trackChanges).length, 3);
 
   // La segunda vez sale de la caché: no hay consultas nuevas.
@@ -80,7 +81,7 @@ test('autocompletar: propone lo que falta, empareja pistas y se aplica', async (
 
   // Se aplican solo los campos aprobados (sin género).
   const byId = new Map(lib.snapshot().map((t) => [t.id, t]));
-  const items = changesFor(p, byId, ['year', 'albumArtist', 'tracks']);
+  const items = changesFor(p, byId, ['year', 'albumArtist', 'trackNo', 'trackTotal']);
   assert.equal(items.length, 3);
   assert.ok(items.every((it) => !('genre' in it.changes)));
   const w = writeMany(items.map((it) => ({ path: it.path, changes: it.changes })));
@@ -122,7 +123,20 @@ test('autocompletar sin internet: deduce de la carpeta y de los nombres de archi
   const p = await proposeFor(album, mb);
   assert.ok(p.error);
   const keys = p.fields.map((f) => f.key);
-  assert.ok(keys.includes('year') && keys.includes('albumArtist') && keys.includes('compilation') && keys.includes('tracks'));
+  assert.ok(keys.includes('year') && keys.includes('albumArtist') && keys.includes('compilation') && keys.includes('trackNo') && keys.includes('trackTotal'));
+  assert.equal(p.fields.find((f) => f.key === 'trackTotal').proposed, '2');
   assert.equal(p.fields.find((f) => f.key === 'year').proposed, '2020');
   assert.equal(p.trackChanges.a.trackNo, '1');
+});
+
+test('autocompletar: si solo falta el total de pistas, no se consulta internet', () => {
+  const tracks = [1, 2, 3, 4].map((n) => ({ id: `t${n}`, path: `/m/A - B/${n} x.flac`, artist: 'A', albumArtist: 'A', album: 'B', year: 2001, genre: 'Rock', trackNo: n, coverId: 'c' }));
+  const album = { id: 'a', title: 'B', artist: 'A', dir: '/m/A - B', coverId: 'c', tracks };
+  assert.deepEqual(missingOf(album), ['trackTotal']);
+  assert.equal(needsRemote(album), false);
+  const p = proposeLocal(album);
+  assert.equal(p.remote, 'none');
+  assert.deepEqual(p.fields.map((f) => [f.key, f.proposed, f.source]), [['trackTotal', '4', 'Pistas en la carpeta']]);
+  const items = changesFor(p, new Map(tracks.map((t) => [t.id, t])), ['trackTotal']);
+  assert.ok(items.length === 4 && items.every((i) => i.changes.trackTotal === '4' && Object.keys(i.changes).length === 1));
 });
