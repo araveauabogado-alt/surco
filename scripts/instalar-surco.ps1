@@ -22,5 +22,6 @@ $s.IconLocation = Join-Path $app 'surco.ico'
 $s.Description = 'Surco: reproductor y organizador de música'
 $s.Save()
 Write-Host "Listo. Surco quedó en $app y el acceso directo en el escritorio."
-Start-Process (Join-Path $app 'Surco.exe')
+# Se abre a través del Explorador para que Surco no quede atado a esta ventana de consola.
+Start-Process explorer.exe -ArgumentList ('"' + (Join-Path $app 'Surco.exe') + '"')
 Start-Sleep -Seconds 3
