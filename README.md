@@ -28,6 +28,14 @@ npm start          # compila la interfaz y abre la app
 
 Para desarrollar con recarga en caliente: `npm run dev`.
 
+## Acceso directo en el escritorio
+
+Para abrir Surco con doble clic, sin ventana de consola:
+
+```bash
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\crear-acceso-directo.ps1
+```
+
 ## Crear el instalador
 
 ```bash
