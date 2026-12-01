@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import ffmpegStatic from 'ffmpeg-static';
+import { createRequire } from 'node:module';
 
 // Chromium no reproduce ALAC, WMA, APE ni WavPack. Esas pistas se convierten una
 // vez a FLAC (sin pérdida) en una caché local y se sirven desde ahí.
@@ -9,7 +9,16 @@ const NEEDS = new Set(['ALAC', 'WMA', 'APE', 'WV', 'WAVPACK', 'MONKEY', 'TTA']);
 const EXT_NEEDS = new Set(['.wma', '.ape', '.wv', '.tta']);
 const KEEP = 40; // pistas convertidas que se conservan en caché
 
-const ffmpegPath = ffmpegStatic ? ffmpegStatic.replace('app.asar', 'app.asar.unpacked') : null;
+// ffmpeg viene como dependencia opcional (se descarga desde npm). Si no se pudo
+// instalar, se usa el ffmpeg del sistema si existe; sin él, solo esos formatos fallan.
+function findFfmpeg() {
+  try {
+    const p = createRequire(import.meta.url)('@ffmpeg-installer/ffmpeg').path;
+    if (p) return p.replace('app.asar', 'app.asar.unpacked');
+  } catch {}
+  return 'ffmpeg';
+}
+const ffmpegPath = findFfmpeg();
 
 export function needsTranscode(t) {
   return NEEDS.has((t.codecLabel || '').toUpperCase()) || EXT_NEEDS.has(path.extname(t.path).toLowerCase());
@@ -35,14 +44,13 @@ export class Transcoder {
   }
 
   async run(input, out) {
-    if (!ffmpegPath) throw new Error('ffmpeg no está disponible');
     await fs.mkdir(this.dir, { recursive: true });
     const tmp = out + '.part';
     await new Promise((resolve, reject) => {
       const p = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-map', '0:a:0', '-c:a', 'flac', '-f', 'flac', tmp], { windowsHide: true });
       let err = '';
       p.stderr.on('data', (d) => (err += d));
-      p.on('error', reject);
+      p.on('error', (e) => reject(e.code === 'ENOENT' ? new Error('Falta ffmpeg para reproducir este formato.') : e));
       p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(err.trim() || `ffmpeg terminó con código ${code}`))));
     });
     await fs.rename(tmp, out);
