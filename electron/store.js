@@ -84,7 +84,8 @@ export const DEFAULT_SETTINGS = {
   miniLayout: 'card', // card | bar
   miniBounds: null,
   miniWidth: 320,
-  miniTimeMode: 'elapsed' // elapsed | remaining
+  miniTimeMode: 'elapsed', // elapsed | remaining
+  eq: { on: false, preset: 'flat', gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, custom: {} }
 };
 
 export class Settings {

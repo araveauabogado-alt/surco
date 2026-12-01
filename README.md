@@ -21,6 +21,8 @@ reorganiza los archivos según un patrón, con vista previa y deshacer.
 - **Bandeja del sistema**: clic en el ícono abre un panel con play/pausa y avance; clic derecho, un menú con los controles. Opción de seguir en la bandeja al cerrar la ventana.
 - **Duplicados**: por huella acústica (encuentra la misma grabación aunque cambie el formato, el nombre o las etiquetas), por etiquetas o por archivo idéntico. Propone conservar la mejor calidad y envía el resto a la papelera de Windows; las reproducciones se suman a la copia que queda.
 - **Página de artista**: más escuchadas, discografía y salud de metadatos, con unificación de variantes del nombre (p. ej. «LOS FAROS DEL SUR» → «Los Faros del Sur»).
+- **Ecualizador de 10 bandas** (32 Hz – 16 kHz) con preamplificador, presets y presets propios. Apagado, el audio sale sin procesar.
+- **Completar datos**: busca en MusicBrainz y Cover Art Archive los datos que faltan (año, género, artista del álbum, números de pista, carátula), deduce lo posible de carpetas y nombres de archivo, y muestra cada cambio con su origen y un puntaje de coincidencia. Nada se escribe sin aprobación y todo se puede deshacer.
 - **Temas**: Oscuro, Marino, Claro y **Color de Windows**, que sigue el color de énfasis del sistema y cambia en vivo.
 
 ## Requisitos

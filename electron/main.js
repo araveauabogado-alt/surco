@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, protocol, screen, shell, systemPreferences, Tray, utilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, screen, shell, systemPreferences, Tray, utilityProcess } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -10,6 +10,7 @@ import { Organizer, plan, planFolders } from './organize.js';
 import { Settings, dailyBackup, readJsonSafe, writeJson } from './store.js';
 import { Thumbs } from './thumbs.js';
 import { Logger } from './logger.js';
+import { MusicBrainz, changesFor, groupAlbums as groupForAutofill, listUndo, missingOf, proposeFor, saveUndo } from './autofill.js';
 import { Transcoder, needsTranscode } from './transcode.js';
 import { FingerprintCache } from './fingerprint.js';
 import { byAudio, byHash, byTags, quality } from './duplicates.js';
@@ -41,6 +42,9 @@ let thumbs;
 let log = { info() {}, warn() {}, error() {} };
 let scanning = null; // promesa del escaneo en curso
 let rescanQueued = false;
+let mb;
+let autofillJob = null;
+const proposals = new Map(); // id de álbum → propuesta vigente
 const recentlyWritten = new Map(); // rutas que escribió la propia app → no reaccionar a su evento
 
 const MIME = { '.flac': 'audio/flac', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.aiff': 'audio/aiff', '.aif': 'audio/aiff', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
@@ -460,6 +464,119 @@ function registerIpc() {
     return { trashed: ok.length, failed };
   });
 
+  // --- Autocompletar datos de álbumes
+  ipcMain.handle('autofill:start', async (_e, { onlyIds } = {}) => {
+    if (autofillJob) autofillJob.cancelled = true;
+    const job = { cancelled: false };
+    autofillJob = job;
+    const albums = groupForAutofill(library.snapshot())
+      .map((a) => ({ ...a, missing: missingOf(a) }))
+      .filter((a) => a.missing.length && (!onlyIds || onlyIds.includes(a.id)));
+    const list = albums.map((a) => ({ id: a.id, title: a.title, artist: a.artist, dir: a.dir, coverId: a.coverId, missing: a.missing, tracks: a.tracks.length }));
+    proposals.clear();
+    (async () => {
+      let done = 0;
+      let errors = 0;
+      for (const a of albums) {
+        if (job.cancelled) break;
+        const p = await proposeFor(a, mb);
+        if (p.error) {
+          errors++;
+          if (errors <= 3) log.warn('Autocompletar:', a.title, p.error);
+        }
+        proposals.set(a.id, p);
+        done++;
+        send('autofill:result', p);
+        send('autofill:progress', { done, total: albums.length, running: true });
+        if (done % 10 === 0) mb.saveCache().catch(() => {});
+      }
+      await mb.saveCache().catch(() => {});
+      send('autofill:progress', { done, total: albums.length, running: false, cancelled: job.cancelled });
+      if (autofillJob === job) autofillJob = null;
+    })().catch((e) => log.error('autocompletar', e));
+    return list;
+  });
+
+  ipcMain.handle('autofill:cancel', () => {
+    if (autofillJob) autofillJob.cancelled = true;
+  });
+
+  // Elegir otro resultado de MusicBrainz para un álbum.
+  ipcMain.handle('autofill:candidate', async (_e, { id, releaseId }) => {
+    const a = groupForAutofill(library.snapshot()).find((x) => x.id === id);
+    if (!a) return null;
+    const p = await proposeFor(a, mb, { releaseId });
+    proposals.set(id, p);
+    return p;
+  });
+
+  // Aplica lo aprobado. items: [{ id: álbum, keys: [campos elegidos] }]
+  ipcMain.handle('autofill:apply', async (_e, items) => {
+    const byIdMap = new Map(library.snapshot().map((t) => [t.id, t]));
+    const undo = { at: new Date().toISOString(), albums: 0, items: [], covers: [] };
+    const okPaths = [];
+    const failed = [];
+    let coverChanged = false;
+    for (const { id, keys } of items) {
+      const p = proposals.get(id);
+      if (!p) continue;
+      const changes = changesFor(p, byIdMap, keys);
+      let coverFile;
+      if (keys.includes('cover') && p.cover) {
+        try {
+          const res = await net.fetch(p.cover.downloadUrl, { headers: { 'User-Agent': 'Surco/0.4' } });
+          if (!res.ok) throw new Error(`Cover Art Archive respondió ${res.status}`);
+          coverFile = path.join(app.getPath('temp'), `surco-cover-${Date.now()}.jpg`);
+          await fs.promises.writeFile(coverFile, Buffer.from(await res.arrayBuffer()));
+        } catch (e) {
+          failed.push({ path: p.dir, error: `Carátula: ${e.message || e}` });
+        }
+      }
+      // Pistas a escribir: las que tienen cambios y, si hay carátula nueva, todas las del álbum.
+      const targets = new Map(changes.map((c) => [c.id, c]));
+      if (coverFile) for (const tid of p.trackIds) if (!targets.has(tid) && byIdMap.get(tid)) targets.set(tid, { id: tid, path: byIdMap.get(tid).path, changes: {}, before: {} });
+      const writes = [...targets.values()];
+      if (!writes.length) continue;
+      markWritten(writes.map((w) => w.path));
+      const res = writeMany(writes.map((w) => ({ path: w.path, changes: w.changes })), coverFile, (pr) => send('task:progress', { label: 'Completando datos', ...pr }));
+      okPaths.push(...res.ok);
+      failed.push(...res.failed);
+      const okSet = new Set(res.ok);
+      for (const w of writes) if (okSet.has(w.path)) undo.items.push({ path: w.path, before: w.before, coverAdded: !!coverFile });
+      if (coverFile) {
+        coverChanged = true;
+        fs.promises.rm(coverFile, { force: true }).catch(() => {});
+      }
+      undo.albums++;
+      proposals.delete(id);
+    }
+    let undoId = null;
+    if (undo.items.length) undoId = await saveUndo(path.join(app.getPath('userData'), 'autofill-undo'), undo);
+    const delta = await library.refresh(okPaths, { coverChanged });
+    if (coverChanged) await Promise.all([...new Set(delta.upserts.map((t) => t.coverId).filter(Boolean))].map((cid) => thumbs.ensure(cid).catch(() => null)));
+    pushDelta(delta);
+    for (const f of failed) log.warn('Autocompletar no pudo escribir', f.path, f.error);
+    return { tracks: okPaths.length, albums: undo.albums, failed, undoId };
+  });
+
+  ipcMain.handle('autofill:history', () => listUndo(path.join(app.getPath('userData'), 'autofill-undo')));
+
+  ipcMain.handle('autofill:undo', async (_e, id) => {
+    const file = path.join(app.getPath('userData'), 'autofill-undo', `${id}.json`);
+    const data = await readJsonSafe(file, null);
+    if (!data.data) throw new Error('No se encontró esa operación.');
+    const items = data.data.items;
+    markWritten(items.map((i) => i.path));
+    const res = writeMany(items.filter((i) => Object.keys(i.before).length).map((i) => ({ path: i.path, changes: i.before })), undefined);
+    // Las carátulas agregadas se quitan.
+    const coverItems = items.filter((i) => i.coverAdded).map((i) => ({ path: i.path, changes: {} }));
+    const res2 = coverItems.length ? writeMany(coverItems, null) : { ok: [], failed: [] };
+    await fs.promises.rm(file, { force: true });
+    const delta = await library.refresh([...new Set([...res.ok, ...res2.ok])], { coverChanged: coverItems.length > 0 });
+    pushDelta(delta);
+    return { reverted: delta.upserts.length, failed: [...res.failed, ...res2.failed] };
+  });
+
   // --- Respaldo y diagnóstico
   ipcMain.handle('backup:export', async () => {
     const day = new Date().toISOString().slice(0, 10);
@@ -758,6 +875,7 @@ app.whenReady().then(async () => {
   await plays.load();
   dailyBackup(['library.json', 'plays.json', 'settings.json'].map((f) => path.join(dataDir, f)), backupsDir).catch((e) => log.warn('respaldo diario', e));
   fpCache = new FingerprintCache(path.join(dataDir, 'fingerprints'));
+  mb = new MusicBrainz({ fetchImpl: (url, opts) => net.fetch(url, opts), cacheFile: path.join(dataDir, 'musicbrainz-cache.json') });
   transcoder = new Transcoder(path.join(app.getPath('temp'), 'surco-transcode'));
   registerProtocol();
   registerIpc();
@@ -781,6 +899,7 @@ app.whenReady().then(async () => {
 
   // Captura de pantalla automática para pruebas: SURCO_SNAPSHOT=archivo.png
   if (process.env.SURCO_SNAPSHOT) {
+    win.webContents.on('console-message', (e) => log.info('[consola]', e.message || ''));
     for (const [i, js] of (process.env.SURCO_SNAPSHOT_STEPS || '').split('|||').filter(Boolean).entries()) {
       await new Promise((r) => setTimeout(r, 1200));
       await win.webContents.executeJavaScript(js).catch((e) => console.error('paso', i, e));

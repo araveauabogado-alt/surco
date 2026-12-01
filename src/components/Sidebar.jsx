@@ -5,6 +5,7 @@ const NAV = [
   ['albums', 'Álbumes'],
   ['artists', 'Artistas'],
   ['tracks', 'Edición masiva'],
+  ['autofill', 'Completar datos'],
   ['organize', 'Organizar archivos'],
   ['dupes', 'Duplicados'],
   ['settings', 'Ajustes']

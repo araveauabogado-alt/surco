@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar.jsx';
 import { CoverMeta } from './components/Cover.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
+import Equalizer from './components/Equalizer.jsx';
 import PlayerBar from './components/PlayerBar.jsx';
 import Albums from './views/Albums.jsx';
 import AlbumDetail from './views/AlbumDetail.jsx';
@@ -11,12 +12,13 @@ import Organize from './views/Organize.jsx';
 import Settings from './views/Settings.jsx';
 import Duplicates from './views/Duplicates.jsx';
 import Artist from './views/Artist.jsx';
+import Autofill from './views/Autofill.jsx';
 import { usePlayer } from './player.js';
 import { applyTheme } from './theme.js';
 import { albumKey, groupAlbums, isIncomplete, matches } from './util.js';
 import { Search } from './icons.jsx';
 
-const TITLES = { albums: 'Álbumes', artists: 'Artistas', tracks: 'Edición masiva', organize: 'Organizar archivos', dupes: 'Duplicados', settings: 'Ajustes' };
+const TITLES = { albums: 'Álbumes', artists: 'Artistas', tracks: 'Edición masiva', organize: 'Organizar archivos', dupes: 'Duplicados', autofill: 'Completar datos', settings: 'Ajustes' };
 
 export default function App({ api, boot }) {
   const [tracks, setTracks] = useState(boot.tracks);
@@ -30,6 +32,8 @@ export default function App({ api, boot }) {
   const [scan, setScan] = useState(null);
   const [plays, setPlays] = useState(boot.plays || {});
   const [coverMeta, setCoverMeta] = useState(boot.coverMeta || {});
+  const [eqOpen, setEqOpen] = useState(false);
+  const eqSaveTimer = useRef(null);
   const [artistSel, setArtistSel] = useState(null);
 
   useEffect(() => {
@@ -141,7 +145,7 @@ export default function App({ api, boot }) {
     <CoverMeta.Provider value={coverMeta}>
     <div className="app">
       <Sidebar view={view} go={go} stats={stats} scan={scan} folders={settings.folders} />
-      <main className={`content ${['tracks', 'albums', 'artists'].includes(view) && !empty ? 'fill' : ''}`}>
+      <main className={`content ${['tracks', 'albums', 'artists', 'autofill'].includes(view) && !empty ? 'fill' : ''}`}>
         {title && (
           <div className="head">
             <h1>{title}</h1>
@@ -188,6 +192,7 @@ export default function App({ api, boot }) {
           />
         )}
         {!empty && view === 'dupes' && <Duplicates api={api} tracksById={tracksById} player={player} />}
+        {!empty && view === 'autofill' && <Autofill api={api} />}
         {!empty && view === 'tracks' && (
           <Tracks tracks={filtered} selection={selection} setSelection={setSelection} onSave={saveTags} pickImage={api.pickImage} play={player.playList} />
         )}
@@ -197,7 +202,19 @@ export default function App({ api, boot }) {
         {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} libInfo={boot.libInfo} trackCount={tracks.length} />}
         </ErrorBoundary>
       </main>
-      <PlayerBar p={player} onOpenAlbum={(t) => openAlbum(albumKey(t))} onMini={() => api.openMini()} />
+      <PlayerBar p={player} onOpenAlbum={(t) => openAlbum(albumKey(t))} onMini={() => api.openMini()} onEq={() => setEqOpen((o) => !o)} eqOn={!!settings.eq?.on} eqOpen={eqOpen} />
+      {eqOpen && (
+        <Equalizer
+          eq={settings.eq}
+          onClose={() => setEqOpen(false)}
+          onChange={(eq) => {
+            // Se aplica al instante y se guarda un momento después (al mover los controles llegan muchos cambios).
+            setSettings((s) => ({ ...s, eq }));
+            clearTimeout(eqSaveTimer.current);
+            eqSaveTimer.current = setTimeout(() => api.setSettings({ eq }), 300);
+          }}
+        />
+      )}
     </div>
     </CoverMeta.Provider>
   );

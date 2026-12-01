@@ -48,5 +48,15 @@ contextBridge.exposeInMainWorld('surco', {
   findDupes: (mode, ids) => ipcRenderer.invoke('dupes:find', { mode, ids }),
   cancelDupes: () => ipcRenderer.invoke('dupes:cancel'),
   onDupesProgress: on('dupes:progress'),
-  trash: (ids, merge) => ipcRenderer.invoke('files:trash', { ids, merge })
+  trash: (ids, merge) => ipcRenderer.invoke('files:trash', { ids, merge }),
+
+  // Autocompletar datos
+  autofillStart: (opts) => ipcRenderer.invoke('autofill:start', opts),
+  autofillCancel: () => ipcRenderer.invoke('autofill:cancel'),
+  autofillCandidate: (id, releaseId) => ipcRenderer.invoke('autofill:candidate', { id, releaseId }),
+  autofillApply: (items) => ipcRenderer.invoke('autofill:apply', items),
+  autofillHistory: () => ipcRenderer.invoke('autofill:history'),
+  autofillUndo: (id) => ipcRenderer.invoke('autofill:undo', id),
+  onAutofillResult: on('autofill:result'),
+  onAutofillProgress: on('autofill:progress')
 });

@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audioUrl, coverUrl } from './util.js';
+import { applyEq, createEqGraph } from './eq.js';
 
 // Reproductor basado en un único elemento <audio>. La cola guarda ids de pista.
 export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {}) {
-  const audio = useMemo(() => new Audio(), []);
+  const audio = useMemo(() => {
+    const a = new Audio();
+    a.crossOrigin = 'anonymous'; // necesario para pasar el audio por el ecualizador
+    a.preload = 'auto';
+    return a;
+  }, []);
+  const eqGraph = useRef(null);
+  const eq = settings.eq;
   const [queue, setQueue] = useState([]);
   const [index, setIndex] = useState(-1);
   const [playing, setPlaying] = useState(false);
@@ -32,6 +40,18 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
     audio.volume = Math.max(0, Math.min(1, volume * gainFor(current)));
   }, [volume, current, gainFor, audio]);
 
+  // Ecualizador: la cadena de Web Audio se crea la primera vez que se activa.
+  useEffect(() => {
+    if (eq?.on && !eqGraph.current) {
+      try {
+        eqGraph.current = createEqGraph(audio);
+      } catch (e) {
+        console.error('No se pudo activar el ecualizador', e);
+      }
+    }
+    applyEq(eqGraph.current, eq);
+  }, [eq, audio]);
+
   const load = useCallback(
     (q, i, autoplay = true) => {
       const t = tracksById.get(q[i]);
@@ -39,6 +59,7 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
       setError(null);
       counted.current = null;
       audio.src = audioUrl(t.id);
+      if (eqGraph.current?.ctx.state === 'suspended') eqGraph.current.ctx.resume();
       if (autoplay) audio.play().catch(() => {});
     },
     [audio, tracksById]
@@ -94,6 +115,7 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
       if (state.current.queue.length) load(state.current.queue, Math.max(0, state.current.index));
       return;
     }
+    if (eqGraph.current?.ctx.state === 'suspended') eqGraph.current.ctx.resume();
     if (audio.paused) audio.play().catch(() => {});
     else audio.pause();
   }, [audio, load]);
@@ -170,12 +192,28 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
   // Teclas multimedia y controles del sistema (Windows los muestra en el panel de volumen).
   useEffect(() => {
     if (!('mediaSession' in navigator) || !current) return;
-    const art = coverUrl(current.coverId);
-    navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: current.artist, album: current.album, artwork: art ? [{ src: art, sizes: '512x512' }] : [] });
+    navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: current.artist, album: current.album, artwork: [] });
+    // Windows solo acepta carátulas http/https/data/blob: se pasa la miniatura como blob.
+    let blobUrl;
+    let live = true;
+    if (current.coverId) {
+      fetch(coverUrl(current.coverId, 0, true))
+        .then((r) => (r.ok ? r.blob() : null))
+        .then((b) => {
+          if (!b || !live) return;
+          blobUrl = URL.createObjectURL(b);
+          navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: current.artist, album: current.album, artwork: [{ src: blobUrl, sizes: '320x320', type: 'image/jpeg' }] });
+        })
+        .catch(() => {});
+    }
     navigator.mediaSession.setActionHandler('play', toggle);
     navigator.mediaSession.setActionHandler('pause', toggle);
     navigator.mediaSession.setActionHandler('previoustrack', () => step(-1));
     navigator.mediaSession.setActionHandler('nexttrack', () => step(1));
+    return () => {
+      live = false;
+      if (blobUrl) setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    };
   }, [current, toggle, step]);
 
   return { audio, queue, setQueue, index, current, playing, time, duration, volume, shuffle, repeat, error, playList, step, toggle, seek, setVolume, setShuffle, setRepeat, release };
