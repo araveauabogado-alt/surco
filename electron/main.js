@@ -575,6 +575,12 @@ function openMini() {
   });
   miniWin.setAlwaysOnTop(!!settings.data.miniPinned, 'floating');
   applyMiniLayout(settings.data.miniLayout);
+  // Si quedó parcialmente fuera de la pantalla (otro monitor, otro tamaño), se acomoda.
+  const bounds = miniWin.getBounds();
+  const area = screen.getDisplayMatching(bounds).workArea;
+  const x = Math.min(Math.max(bounds.x, area.x), area.x + area.width - bounds.width);
+  const y = Math.min(Math.max(bounds.y, area.y), area.y + area.height - bounds.height);
+  if (x !== bounds.x || y !== bounds.y) miniWin.setPosition(x, y);
   loadRoute(miniWin, 'mini');
   let saveTimer;
   const saveBounds = () => {
