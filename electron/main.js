@@ -484,7 +484,7 @@ function registerIpc() {
   });
   ipcMain.handle('mini:layout', async (_e, layout) => {
     await settings.update({ miniLayout: layout });
-    applyMiniLayout(layout);
+    await animateMiniLayout(layout);
     broadcast('settings:changed', settings.data);
     return layout;
   });
@@ -728,23 +728,77 @@ const MINI_BASE = { w: 320, h: 566 };
 const MINI_LIMITS = { min: 240, max: 520 };
 const MINI_BAR = [470, 76];
 
-function applyMiniLayout(layout) {
-  if (!miniWin) return;
+function miniTargetSize(layout) {
+  if (layout === 'bar') return { width: MINI_BAR[0], height: MINI_BAR[1] };
+  const w = Math.max(MINI_LIMITS.min, Math.min(MINI_LIMITS.max, settings.data.miniWidth || MINI_BASE.w));
+  return { width: w, height: Math.round(w / (MINI_BASE.w / MINI_BASE.h)) };
+}
+
+function applyMiniConstraints(layout) {
   if (layout === 'bar') {
     miniWin.setAspectRatio(0);
     miniWin.setResizable(false);
     miniWin.setMinimumSize(MINI_BAR[0], MINI_BAR[1]);
     miniWin.setMaximumSize(MINI_BAR[0], MINI_BAR[1]);
-    miniWin.setSize(MINI_BAR[0], MINI_BAR[1]);
     return;
   }
-  const w = Math.max(MINI_LIMITS.min, Math.min(MINI_LIMITS.max, settings.data.miniWidth || MINI_BASE.w));
   const ratio = MINI_BASE.w / MINI_BASE.h;
   miniWin.setResizable(true);
   miniWin.setMinimumSize(MINI_LIMITS.min, Math.round(MINI_LIMITS.min / ratio));
   miniWin.setMaximumSize(MINI_LIMITS.max, Math.round(MINI_LIMITS.max / ratio));
-  miniWin.setSize(w, Math.round(w / ratio));
   miniWin.setAspectRatio(ratio);
+}
+
+function applyMiniLayout(layout) {
+  if (!miniWin) return;
+  applyMiniConstraints(layout);
+  const { width, height } = miniTargetSize(layout);
+  miniWin.setSize(width, height);
+}
+
+// Cambio animado Tarjeta <-> Barra: la ventana cambia de forma en ~240 ms,
+// centrada en horizontal y con el borde superior fijo, sin salirse de la pantalla.
+let miniAnim = null;
+function animateMiniLayout(layout, ms = 240) {
+  if (!miniWin) return Promise.resolve();
+  if (miniAnim) miniAnim.cancel();
+  const from = miniWin.getBounds();
+  const size = miniTargetSize(layout);
+  const area = screen.getDisplayMatching(from).workArea;
+  let x = Math.round(from.x + (from.width - size.width) / 2);
+  let y = from.y;
+  x = Math.min(Math.max(x, area.x), area.x + area.width - size.width);
+  y = Math.min(Math.max(y, area.y), area.y + area.height - size.height);
+  const to = { x, y, width: size.width, height: size.height };
+  miniWin.setAspectRatio(0);
+  miniWin.setResizable(true);
+  miniWin.setMinimumSize(1, 1);
+  miniWin.setMaximumSize(10000, 10000);
+  const ease = (k) => 1 - Math.pow(1 - k, 3);
+  const t0 = Date.now();
+  return new Promise((resolve) => {
+    let timer;
+    const done = () => {
+      clearTimeout(timer);
+      miniAnim = null;
+      if (miniWin && !miniWin.isDestroyed()) {
+        miniWin.setBounds(to);
+        applyMiniConstraints(layout);
+      }
+      resolve();
+    };
+    miniAnim = { cancel: () => { clearTimeout(timer); miniAnim = null; resolve(); } };
+    const step = () => {
+      if (!miniWin || miniWin.isDestroyed()) return done();
+      const k = Math.min(1, (Date.now() - t0) / ms);
+      if (k >= 1) return done();
+      const e = ease(k);
+      const lerp = (a, b) => Math.round(a + (b - a) * e);
+      miniWin.setBounds({ x: lerp(from.x, to.x), y: lerp(from.y, to.y), width: lerp(from.width, to.width), height: lerp(from.height, to.height) });
+      timer = setTimeout(step, 15);
+    };
+    step();
+  });
 }
 
 function loadRoute(w, hash) {
@@ -802,6 +856,7 @@ function openMini() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       if (!miniWin || miniWin.isDestroyed()) return;
+      if (miniAnim) return saveBounds();
       const { x, y, width } = miniWin.getBounds();
       const patch = { miniBounds: { x, y } };
       if (settings.data.miniLayout !== 'bar') patch.miniWidth = width;

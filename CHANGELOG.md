@@ -1,0 +1,32 @@
+# Cambios de Surco
+
+## 0.6.0 — 2026-12-01
+- «Total de pistas» deja de contar como dato faltante en Completar datos (sigue editable a mano).
+- Edición de metadatos por carpeta: «Por carpeta…» en Edición masiva y «Editar carpeta» en la vista de álbum.
+- Reproductor mini: transición suave entre Tarjeta y Barra (la ventana cambia de forma y el contenido sale y entra).
+- Reproductor mini: la carátula ya no se puede arrastrar al escritorio.
+
+## 0.5.0
+- Motor de reproducción gapless propio (ffmpeg + AudioWorklet), recorte exacto del relleno AAC, salto de archivos dañados.
+- Texto del mini que escala manteniéndose legible.
+- Revisión del motor: archivos liberados antes de editar o mover, «Siguiente» en la última pista, procesos al cerrar.
+
+## 0.4.1
+- Completar datos «local primero»: propuestas locales al instante, MusicBrainz solo para lo que falta.
+
+## 0.4.0
+- Ecualizador de 10 bandas con preamplificador y presets.
+- Completar datos de álbumes con MusicBrainz y Cover Art Archive, con aprobación y deshacer.
+
+## 0.3.0
+- Mini escalable, tiempo transcurrido/restante al tocar, línea álbum · año, chincheta con tooltip.
+- Icono de bandeja solo logo, claro u oscuro según la barra de tareas.
+
+## 0.2.0
+- Escaneo en proceso aparte con guardado progresivo, respaldos .bak y diarios, miniaturas de carátulas, grilla virtual, vigilancia de carpetas, exportar/importar respaldo, registro.
+
+## Etapa 2
+- Mini reproductor, bandeja, duplicados, página de artista, conteo de reproducciones, compilaciones «Varios artistas», organizar por carpetas, instalador portable.
+
+## 0.1.0
+- Base: biblioteca, reproducción, edición masiva, organizar con patrón y deshacer, temas.

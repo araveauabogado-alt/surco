@@ -26,6 +26,15 @@ export default function MiniApp({ api, boot }) {
   const cmd = (type, extra) => api.command({ type, ...extra });
   const pinned = settings.miniPinned;
   const bar = settings.miniLayout === 'bar';
+  // Cambio de vista: el contenido se desvanece, la ventana cambia de forma y la
+  // vista nueva entra con una animación corta (ver .mini.leaving / .mini-in).
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => setLeaving(false), [bar]);
+  const switchLayout = () => {
+    if (leaving) return;
+    setLeaving(true);
+    setTimeout(() => api.miniLayout(bar ? 'card' : 'bar').finally(() => setLeaving(false)), 110);
+  };
   const pct = state?.duration ? (state.time / state.duration) * 100 : 0;
   const remaining = settings.miniTimeMode === 'remaining';
   const elapsedText = remaining ? `−${fmtTime(Math.max(0, (state?.duration || 0) - (state?.time || 0)))}` : fmtTime(state?.time);
@@ -53,7 +62,7 @@ export default function MiniApp({ api, boot }) {
         <span className="mini-tip" role="tooltip">{pinned ? 'Fijado encima' : 'Fijar encima'} · Ctrl+Alt+T</span>
       </button>
       <span style={{ flex: 1 }} />
-      <button className="mini-ic" onClick={() => api.miniLayout(bar ? 'card' : 'bar')} title={bar ? 'Vista tarjeta' : 'Vista barra'} aria-label={bar ? 'Vista tarjeta' : 'Vista barra'}>
+      <button className="mini-ic" onClick={switchLayout} title={bar ? 'Vista tarjeta' : 'Vista barra'} aria-label={bar ? 'Vista tarjeta' : 'Vista barra'}>
         <I d={bar ? CARD : BAR} size={14} />
       </button>
       <button className="mini-ic" onClick={() => api.closeMini()} title="Volver a la ventana completa (Ctrl+Alt+M)" aria-label="Expandir">
@@ -69,8 +78,8 @@ export default function MiniApp({ api, boot }) {
 
   if (bar) {
     return (
-      <div className="mini mini-bar" style={{ background: tint }}>
-        <div className="mini-cover" style={{ width: 52, height: 52 }}>{cover ? <img src={cover} alt="" /> : <Disc size={20} />}</div>
+      <div key="bar" className={`mini mini-bar mini-in ${leaving ? 'leaving' : ''}`} style={{ background: tint }}>
+        <div className="mini-cover" style={{ width: 52, height: 52 }}>{cover ? <img src={cover} alt="" draggable={false} /> : <Disc size={20} />}</div>
         <div className="mini-text">
           <div className="mini-t1">{t?.title || 'Nada sonando'}</div>
           <div className="mini-t2">{t?.artist || ''}</div>
@@ -85,10 +94,10 @@ export default function MiniApp({ api, boot }) {
   }
 
   return (
-    <div className="mini mini-card" style={{ background: tint, width: 320, height: 566, zoom, '--tf': textScale(zoom) / zoom }}>
+    <div key="card" className={`mini mini-card mini-in ${leaving ? 'leaving' : ''}`} style={{ background: tint, width: 320, height: 566, zoom, '--tf': textScale(zoom) / zoom }}>
       {tools}
       <div className="mini-coverbox">
-        <div className="mini-cover big">{cover ? <img src={cover} alt="" /> : <Disc size={48} />}</div>
+        <div className="mini-cover big">{cover ? <img src={cover} alt="" draggable={false} /> : <Disc size={48} />}</div>
       </div>
       <div className="mini-text" style={{ padding: '14px 20px 2px' }}>
         <div className="mini-t1 tf" style={{ '--fs': '17px' }}>{t?.title || 'Nada sonando'}</div>
