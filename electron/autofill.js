@@ -5,19 +5,17 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { albumKey, albumArtistOf, VARIOUS } from './reader.js';
 import { readJson, writeJson } from './store.js';
+import { fold, NON_WORD } from './textkey.js';
 
 const MB = 'https://musicbrainz.org/ws/2';
 const CAA = 'https://coverartarchive.org';
 const USER_AGENT = 'Surco/0.4 ( https://github.com/araveauabogado-alt/surco )';
 
 export const norm = (s) =>
-  String(s || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
+  fold(s)
     .replace(/\(.*?\)|\[.*?\]/g, ' ')
     .replace(/^(the|los|las|el|la)\s+/, '')
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(NON_WORD, ' ')
     .trim();
 
 const luceneEscape = (s) => String(s).replace(/([+\-&|!(){}[\]^"~*?:\\/])/g, '\\$1');

@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { albumArtistOf, isAudio } from './library.js';
 import { readJson, writeJson } from './store.js';
+import { fold, NON_WORD } from './textkey.js';
 
 const SIDECAR_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.cue', '.log', '.txt', '.nfo', '.m3u', '.m3u8', '.accurip', '.pdf']);
 const PER_TRACK_EXT = ['.lrc']; // archivos que acompañan a una pista concreta (mismo nombre)
@@ -234,11 +235,7 @@ export class Organizer {
 
 const DISC_DIR = /^(cd|dis[ck]o?|disc)\s*[-_.]?\s*\d{1,2}$/i;
 const looseKey = (s) =>
-  String(s)
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '');
+  fold(s).replace(NON_WORD, '');
 
 export function albumFolderName(t) {
   return sanitize(`${albumArtistOf(t) || 'Artista desconocido'} - ${t.album}`);

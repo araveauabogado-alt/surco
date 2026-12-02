@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import EditPanel from './EditPanel.jsx';
 import { Folder } from '../icons.jsx';
-import { VARIOUS, baseName, folderList, inFolder, isIncomplete, nf } from '../util.js';
+import { VARIOUS, baseName, folderList, inFolder, isIncomplete, nf, compareText } from '../util.js';
 
 const ROW = 36;
 const COLS = [
@@ -83,7 +83,7 @@ export default function Tracks({ tracks: allTracks, selection, setSelection, onS
     return [...l].sort((a, b) => {
       const A = val(a), B = val(b);
       if (typeof A === 'number' || typeof B === 'number') return ((A || 0) - (B || 0)) * sort.dir;
-      return String(A || '').localeCompare(String(B || ''), 'es', { numeric: true }) * sort.dir;
+      return compareText(String(A || ''), String(B || '')) * sort.dir;
     });
   }, [tracks, filter, sort]); // eslint-disable-line react-hooks/exhaustive-deps
 

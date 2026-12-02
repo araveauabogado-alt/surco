@@ -1,17 +1,15 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { compare, MATCH_THRESHOLD } from './fingerprint.js';
+import { fold, NON_WORD } from './textkey.js';
 
 const DURATION_TOLERANCE = 3; // segundos
 
 const norm = (s) =>
-  String(s || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
+  fold(s)
     .replace(/\((feat|ft|with)[^)]*\)|\[[^\]]*\]/g, '')
     .replace(/\b(remaster(ed)?|\d{4} remaster|version|versión)\b/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(NON_WORD, ' ')
     .trim();
 
 class UnionFind {

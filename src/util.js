@@ -1,3 +1,4 @@
+import { fold, NON_WORD } from '../electron/textkey.js';
 export const VARIOUS = 'Varios artistas';
 // Artista del álbum efectivo: la etiqueta, o "Varios artistas" si es compilación
 // (marcada o deducida porque la carpeta mezcla artistas en un mismo álbum).
@@ -8,6 +9,11 @@ export function albumKey(t) {
 }
 
 const trackSort = (a, b) => (a.discNo || 1) - (b.discNo || 1) || (a.trackNo || 999) - (b.trackNo || 999) || a.path.localeCompare(b.path);
+
+// Orden alfabético para español y japonés (la intercalación «es» trae la ñ y el kana en orden gojūon;
+// ancho completo = medio ancho, hiragana = katakana, sin mayúsculas ni tildes, números naturales).
+const collator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+export const compareText = (a, b) => collator.compare(a || '', b || '');
 
 export function groupAlbums(tracks) {
   const map = new Map();
@@ -20,6 +26,8 @@ export function groupAlbums(tracks) {
     }
     a.tracks.push(t);
     a.year = a.year || t.year;
+    a.sortTitle = a.sortTitle || t.albumSort || '';
+    a.sortArtist = a.sortArtist || (t.albumArtist ? t.albumArtistSort : !t.compilation && !t.inferredVA ? t.artistSort || t.albumArtistSort : '') || '';
     a.coverId = a.coverId || t.coverId;
     a.added = Math.max(a.added, t.mtime || 0);
     a.formats.add(t.format);
@@ -56,10 +64,21 @@ export function fmtBytes(n) {
 
 export const nf = new Intl.NumberFormat('es-CL');
 
+// Texto de búsqueda normalizado por pista (se calcula una vez por objeto de pista:
+// al editar etiquetas la pista es un objeto nuevo y se recalcula sola).
+const hayCache = new WeakMap();
+const hayOf = (t) => {
+  let h = hayCache.get(t);
+  if (h === undefined) {
+    h = fold(`${t.title} ${t.artist} ${t.albumArtist} ${t.album} ${t.genre} ${t.year || ''} ${t.path}`);
+    hayCache.set(t, h);
+  }
+  return h;
+};
 export function matches(t, q) {
   if (!q) return true;
-  const hay = `${t.title} ${t.artist} ${t.albumArtist} ${t.album} ${t.genre} ${t.year || ''} ${t.path}`.toLowerCase();
-  return q.toLowerCase().split(/\s+/).every((w) => hay.includes(w));
+  const hay = hayOf(t);
+  return fold(q).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 }
 
 export const isIncomplete = (t) => !t.year || !t.genre || !t.artist || !t.album || !t.trackNo;
@@ -159,3 +178,11 @@ export function wheelVolume(e, volume) {
   const v = Math.round((volume + (d < 0 ? step : -step)) * 100) / 100;
   return Math.max(0, Math.min(1, v));
 }
+
+// Clave para detectar el mismo artista escrito de otra forma:
+// "LOS FAROS DEL SUR", "Faros del Sur", "Los  Faros del Sur." → "faros del sur"
+export const artistKey = (s) =>
+  fold(s)
+    .replace(/^(the|los|las|la|el|les|le|die)\s+/, '')
+    .replace(NON_WORD, ' ')
+    .trim();

@@ -19,7 +19,7 @@ export const isAudio = (p) => AUDIO_EXT.has(path.extname(p).toLowerCase());
 export const VARIOUS = 'Varios artistas';
 // Versión de lectura: las pistas leídas con una versión anterior se vuelven a leer
 // en el próximo escaneo (sin vaciar la biblioteca mientras tanto).
-export const READ_VERSION = 2;
+export const READ_VERSION = 3; // 3: etiquetas de orden (ALBUMSORT, ARTISTSORT, ALBUMARTISTSORT)
 
 // Une artistas según la norma: "A", "A & B", "A, B & C".
 export function joinArtists(list) {
@@ -36,9 +36,10 @@ export function joinArtists(list) {
   return `${names.slice(0, -1).join(', ')} & ${names.at(-1)}`;
 }
 
-// Separa valores múltiples guardados en un solo texto ("A; B", "A / B").
-// No se separa por "/" sin espacios (AC/DC) ni por "&" o "," (nombres de grupos).
-export const splitArtists = (s) => String(s || '').split(/\s*;\s*|\s+\/\s+|\u0000/).map((x) => x.trim()).filter(Boolean);
+// Separa valores múltiples guardados en un solo texto ("A; B", "A / B", y en japonés
+// "A；B", "A ／ B"). No se separa por "/" sin espacios (AC/DC), ni por "&" o ","
+// (nombres de grupos), ni por "・", "×" o "、" (son parte de nombres japoneses).
+export const splitArtists = (s) => String(s || '').split(/\s*[;\uFF1B]\s*|\s+[\/\uFF0F]\s+|\u0000/).map((x) => x.trim()).filter(Boolean);
 
 const artistsOf = (single, plural) => joinArtists((plural?.length ? plural : [single]).flatMap(splitArtists));
 
@@ -131,7 +132,11 @@ export async function readTrack(file, stat, prevId, ctx) {
     hasEmbeddedCover: !!(c.picture && c.picture.length),
     compilation: !!c.compilation,
     replayGainTrack: c.replaygain_track_gain?.dB ?? null,
-    replayGainAlbum: c.replaygain_album_gain?.dB ?? null
+    replayGainAlbum: c.replaygain_album_gain?.dB ?? null,
+    // Etiquetas de orden (lecturas en kana, "Beatles, The"): solo si existen.
+    albumSort: c.albumsort || undefined,
+    artistSort: c.artistsort || undefined,
+    albumArtistSort: c.albumartistsort || undefined
   };
   t.format = fmtLabel(t);
   t.codecLabel = t.format.split(' ')[0];

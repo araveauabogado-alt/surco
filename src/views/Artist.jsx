@@ -1,18 +1,9 @@
 import { useMemo, useState } from 'react';
 import Cover from '../components/Cover.jsx';
 import { Back, Play, Shuffle } from '../icons.jsx';
-import { fmtBytes, fmtLong, fmtTime, groupAlbums, nf } from '../util.js';
+import { artistKey, fmtBytes, fmtLong, fmtTime, groupAlbums, nf } from '../util.js';
 
-// Clave para detectar el mismo artista escrito de otra forma:
-// "LOS FAROS DEL SUR", "Faros del Sur", "Los  Faros del Sur." → "faros del sur"
-export const artistKey = (s) =>
-  String(s || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/^(the|los|las|la|el|les|le|die)\s+/, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+export { artistKey };
 
 const initials = (name) =>
   name

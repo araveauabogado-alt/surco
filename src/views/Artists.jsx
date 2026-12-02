@@ -1,18 +1,20 @@
 import { useMemo } from 'react';
 import Cover from '../components/Cover.jsx';
 import VirtualGrid from '../components/VirtualGrid.jsx';
+import { compareText } from '../util.js';
 
 export default function Artists({ albums, pick }) {
   const list = useMemo(() => {
     const m = new Map();
     for (const a of albums) {
-      const e = m.get(a.artist) || { name: a.artist, albums: 0, tracks: 0, coverId: null };
+      const e = m.get(a.artist) || { name: a.artist, sort: a.sortArtist, albums: 0, tracks: 0, coverId: null };
       e.albums++;
       e.tracks += a.tracks.length;
       e.coverId = e.coverId || a.coverId;
+      e.sort = e.sort || a.sortArtist;
       m.set(a.artist, e);
     }
-    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    return [...m.values()].sort((a, b) => compareText(a.sort || a.name, b.sort || b.name));
   }, [albums]);
   return (
     <VirtualGrid

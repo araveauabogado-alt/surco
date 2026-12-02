@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import Cover from '../components/Cover.jsx';
 import VirtualGrid from '../components/VirtualGrid.jsx';
+import { compareText } from '../util.js';
 
 const SORTS = [
   ['recent', 'Recientes'],
@@ -16,8 +17,8 @@ export default function Albums({ albums, openAlbum, artistFilter, clearArtist })
     let l = albums.filter((a) => (!hires || a.hires) && (!artistFilter || a.artist === artistFilter || a.tracks.some((t) => t.artist === artistFilter)));
     const by = {
       recent: (a, b) => b.added - a.added,
-      az: (a, b) => a.title.localeCompare(b.title, 'es'),
-      artist: (a, b) => a.artist.localeCompare(b.artist, 'es') || (a.year || 0) - (b.year || 0),
+      az: (a, b) => compareText(a.sortTitle || a.title, b.sortTitle || b.title),
+      artist: (a, b) => compareText(a.sortArtist || a.artist, b.sortArtist || b.artist) || (a.year || 0) - (b.year || 0),
       year: (a, b) => (b.year || 0) - (a.year || 0)
     }[sort];
     return [...l].sort(by);
