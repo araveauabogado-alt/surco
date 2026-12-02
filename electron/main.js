@@ -40,6 +40,22 @@ let tray = null;
 let plays;
 let playlists;
 let lastQueue = null;
+// Sesión de reproducción (cola, posición): se guarda seguido para retomar al abrir,
+// también después de un cierre inesperado.
+let session = null;
+let sessionTimer = null;
+const sessionFile = () => path.join(app.getPath('userData'), 'session.json');
+function saveSessionSoon() {
+  clearTimeout(sessionTimer);
+  sessionTimer = setTimeout(() => writeJson(sessionFile(), session).catch((e) => log.warn('sesión', e)), 1500);
+}
+function saveSessionSync() {
+  if (!session) return;
+  clearTimeout(sessionTimer);
+  const f = sessionFile();
+  fs.writeFileSync(f + '.tmp', JSON.stringify(session));
+  fs.renameSync(f + '.tmp', f);
+}
 // Archivos abiertos desde el Explorador que no están en la biblioteca: se reproducen
 // sin agregarlos (id «ext:<sha1 de la ruta>»).
 const extTracks = new Map();
@@ -444,9 +460,16 @@ function registerIpc() {
     queue: lastQueue,
     openFiles: e.sender === win?.webContents ? takePending() : null,
     playlists: playlistSummary(),
+    session: e.sender === win?.webContents ? session : null,
+    version: app.getVersion(),
     libInfo: { loadSource: library.loadSource, savedAt: library.lastSave ? new Date(library.lastSave).toISOString() : null, dataDir: app.getPath('userData') }
   }));
   ipcMain.on('engine:connect', (e) => connectEngine(e.sender));
+  ipcMain.on('session:save', (_e, s) => {
+    if (!s || !Array.isArray(s.queue)) return;
+    session = { ...s, queue: s.queue.slice(0, 20000), savedAt: Date.now() };
+    saveSessionSoon();
+  });
   ipcMain.on('log', (_e, level, msg) => log.write(level === 'error' ? 'error' : 'info', '[ventana]', String(msg).slice(0, 4000)));
 
   ipcMain.handle('settings:set', async (_e, patch) => {
@@ -1233,6 +1256,7 @@ app.whenReady().then(async () => {
   plays = new Plays(path.join(dataDir, 'plays.json'));
   await plays.load();
   playlists = await new Playlists(path.join(dataDir, 'playlists.json')).load();
+  session = (await readJsonSafe(sessionFile(), null)).data;
   dailyBackup(['library.json', 'plays.json', 'settings.json', 'playlists.json'].map((f) => path.join(dataDir, f)), backupsDir).catch((e) => log.warn('respaldo diario', e));
   fpCache = new FingerprintCache(path.join(dataDir, 'fingerprints'));
   mb = new MusicBrainz({ fetchImpl: (url, opts) => net.fetch(url, opts), cacheFile: path.join(dataDir, 'musicbrainz-cache.json') });
@@ -1298,6 +1322,7 @@ app.on('will-quit', () => {
   try {
     plays?.saveNow();
     library?.saveSync();
+    saveSessionSync();
   } catch (e) {
     log.error('al guardar al cerrar', e);
   }

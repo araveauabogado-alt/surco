@@ -122,6 +122,31 @@ export default function App({ api, boot }) {
   };
   useEffect(() => api.onCommand((cmd) => commandRef.current(cmd)), [api]);
 
+  // Continuar donde quedó: se retoma la última cola en pausa (también tras un cierre
+  // inesperado). Si Surco se abrió con archivos, esos mandan.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !tracks.length) return;
+    restored.current = true;
+    if (settings.resumeSession === false || boot.openFiles?.ids?.length) return;
+    player.restore(boot.session);
+  }, [tracks.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Se guarda la sesión al cambiar la cola y, mientras suena, cada ~5 s de posición.
+  const timeBucket = Math.floor((player.time || 0) / 5);
+  useEffect(() => {
+    if (!restored.current) return;
+    const q = player.queue.filter((id) => !String(id).startsWith('ext:'));
+    const cur = player.queue[player.index];
+    api.saveSession({
+      queue: q,
+      index: Math.max(0, q.indexOf(cur)),
+      time: cur && !String(cur).startsWith('ext:') ? player.time || 0 : 0,
+      shuffle: player.shuffle,
+      repeat: player.repeat
+    });
+  }, [player.queue, player.index, player.shuffle, player.repeat, timeBucket, player.playing, api]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Abrir archivos desde el Explorador: se reproducen en una cola nueva.
   const openFiles = useRef(null);
   openFiles.current = ({ ids, tracks: ext }) => {

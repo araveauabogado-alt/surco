@@ -143,6 +143,33 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
     [engine, load]
   );
 
+  // Retoma una sesión guardada: misma cola y pista, en pausa en la misma posición.
+  // Se descartan las pistas que ya no existen.
+  const restore = useCallback(
+    (s) => {
+      const byId = state.current.tracksById;
+      if (!s?.queue?.length) return false;
+      const curId = s.queue[s.index];
+      const q = s.queue.filter((id) => byId.has(id));
+      if (!q.length) return false;
+      let i = q.indexOf(curId);
+      const time = i >= 0 ? Math.max(0, Number(s.time) || 0) : 0;
+      if (i < 0) i = Math.min(Math.max(0, s.index), q.length - 1);
+      const sh = !!s.shuffle;
+      const r = ['off', 'all', 'one'].includes(s.repeat) ? s.repeat : 'off';
+      state.current = { ...state.current, queue: q, index: i, shuffle: sh, repeat: r };
+      setShuffle(sh);
+      setRepeat(r);
+      setQueue(q);
+      setIndex(i);
+      const t = byId.get(q[i]);
+      // Si quedaba muy cerca del final, se retoma desde el principio de la pista.
+      load(q, i, false, t?.duration && time > t.duration - 3 ? 0 : time);
+      return true;
+    },
+    [load]
+  );
+
   // --- Edición de la cola (ventana principal y mini).
   const setQ = (q, i) => {
     state.current = { ...state.current, queue: q, index: i };
@@ -277,7 +304,7 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
   }, [playing]);
 
-  return { queue, setQueue, index, current, playing, time, duration, volume, shuffle, repeat, error, playList, step, toggle, seek, setVolume, setShuffle, setRepeat, release, jumpTo, moveItem, removeAt, clearUpcoming, enqueue };
+  return { queue, setQueue, index, current, playing, time, duration, volume, shuffle, repeat, error, playList, step, toggle, seek, setVolume, setShuffle, setRepeat, release, jumpTo, moveItem, removeAt, clearUpcoming, enqueue, restore };
 }
 
 function shuffled(a) {

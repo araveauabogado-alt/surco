@@ -75,6 +75,7 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
           ))}
         </div>
         <span className="note">Usa las etiquetas REPLAYGAIN de tus archivos para igualar el volumen entre pistas o álbumes.</span>
+        <Toggle label="Continuar donde quedó" hint="Al abrir Surco (también tras un cierre inesperado) vuelve la última cola, en pausa en la misma posición." on={settings.resumeSession !== false} set={(v) => saveSettings({ resumeSession: v })} />
       </section>
 
       <section>
