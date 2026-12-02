@@ -49,7 +49,9 @@ export default function MiniApp({ api, boot }) {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const PlayBtn = ({ size }) => (
+  // Función (no componente): un componente definido aquí se volvería a montar en cada
+  // actualización del tiempo y repetiría la animación de entrada (parpadeo en la barra).
+  const playBtn = (size) => (
     <button className="mini-play" style={{ width: size, height: size }} onClick={() => cmd('toggle')} aria-label={state?.playing ? 'Pausa' : 'Reproducir'} disabled={!t}>
       {state?.playing ? <Pause size={size * 0.4} /> : <Play size={size * 0.4} />}
     </button>
@@ -85,7 +87,7 @@ export default function MiniApp({ api, boot }) {
           <div className="mini-t2">{t?.artist || ''}</div>
         </div>
         <button className="mini-ic big" onClick={() => cmd('prev')} aria-label="Anterior" disabled={!t}><Prev /></button>
-        <PlayBtn size={44} />
+        {playBtn(44)}
         <button className="mini-ic big" onClick={() => cmd('next')} aria-label="Siguiente" disabled={!t}><Next /></button>
         {tools}
         <div className="mini-barprog" style={{ width: pct + '%' }} />
@@ -113,7 +115,7 @@ export default function MiniApp({ api, boot }) {
       </div>
       <div className="mini-controls">
         <button className="mini-ic big" onClick={() => cmd('prev')} aria-label="Anterior" disabled={!t}><Prev /></button>
-        <PlayBtn size={54} />
+        {playBtn(54)}
         <button className="mini-ic big" onClick={() => cmd('next')} aria-label="Siguiente" disabled={!t}><Next /></button>
       </div>
       <div className="mini-foot tf" style={{ '--fs': '11px' }}>

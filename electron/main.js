@@ -756,8 +756,8 @@ function applyMiniLayout(layout) {
   miniWin.setSize(width, height);
 }
 
-// Cambio animado Tarjeta <-> Barra: la ventana cambia de forma en ~240 ms,
-// centrada en horizontal y con el borde superior fijo, sin salirse de la pantalla.
+// Cambio animado Tarjeta <-> Barra: la ventana cambia de forma en ~240 ms
+// anclada a la esquina más cercana y sin salirse de la pantalla.
 let miniAnim = null;
 function animateMiniLayout(layout, ms = 240) {
   if (!miniWin) return Promise.resolve();
@@ -765,8 +765,12 @@ function animateMiniLayout(layout, ms = 240) {
   const from = miniWin.getBounds();
   const size = miniTargetSize(layout);
   const area = screen.getDisplayMatching(from).workArea;
-  let x = Math.round(from.x + (from.width - size.width) / 2);
-  let y = from.y;
+  // Se ancla a la esquina de la pantalla más cercana: en la esquina inferior derecha
+  // quedan fijos los bordes derecho e inferior; en la superior izquierda, los opuestos.
+  const nearRight = area.x + area.width - (from.x + from.width) < from.x - area.x;
+  const nearBottom = area.y + area.height - (from.y + from.height) < from.y - area.y;
+  let x = nearRight ? from.x + from.width - size.width : from.x;
+  let y = nearBottom ? from.y + from.height - size.height : from.y;
   x = Math.min(Math.max(x, area.x), area.x + area.width - size.width);
   y = Math.min(Math.max(y, area.y), area.y + area.height - size.height);
   const to = { x, y, width: size.width, height: size.height };
@@ -784,6 +788,7 @@ function animateMiniLayout(layout, ms = 240) {
       if (miniWin && !miniWin.isDestroyed()) {
         miniWin.setBounds(to);
         applyMiniConstraints(layout);
+        log.info('mini', layout, JSON.stringify(miniWin.getBounds()));
       }
       resolve();
     };

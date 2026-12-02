@@ -1,5 +1,9 @@
 # Cambios de Surco
 
+## 0.6.1 — 2026-12-01
+- Mini: la transición Tarjeta ↔ Barra se ancla a la esquina de pantalla más cercana (en la esquina inferior derecha quedan fijos los bordes derecho e inferior).
+- Mini: corregido el parpadeo del botón reproducir/pausa en modo barra.
+
 ## 0.6.0 — 2026-12-01
 - «Total de pistas» deja de contar como dato faltante en Completar datos (sigue editable a mano).
 - Edición de metadatos por carpeta: «Por carpeta…» en Edición masiva y «Editar carpeta» en la vista de álbum.
