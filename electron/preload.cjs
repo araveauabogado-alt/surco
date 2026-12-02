@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('surco', {
   onState: on('player:state'),
   publishQueue: (q) => ipcRenderer.send('player:queue', q),
   saveSession: (s) => ipcRenderer.send('session:save', s),
+  copyReport: () => ipcRenderer.invoke('report:copy'),
+  openExternal: (url) => ipcRenderer.invoke('open:external', url),
   onQueue: on('player:queue'),
 
   // Listas guardadas

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { THEMES, palette } from '../theme.js';
+import logo from '../../build/brand/surco-icon.svg';
 
 function Toggle({ label, hint, on, set }) {
   return (
@@ -13,7 +14,7 @@ function Toggle({ label, hint, on, set }) {
   );
 }
 
-export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan, libInfo, trackCount }) {
+export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan, libInfo, trackCount, about, showHelp }) {
   const closeAction = settings.closeAction || (settings.closeToTray ? 'tray' : 'minimize');
   const [backupMsg, setBackupMsg] = useState(null);
   return (
@@ -102,6 +103,7 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
           <button className="btn" onClick={async () => { const r = await api.exportBackup(); if (r.ok) setBackupMsg(`Respaldo guardado (${r.tracks.toLocaleString('es-CL')} pistas): ${r.file}`); }}>Exportar respaldo…</button>
           <button className="btn" onClick={async () => { const r = await api.importBackup(); if (r && !r.ok && r.error) setBackupMsg(r.error); }}>Importar respaldo…</button>
           <button className="btn" onClick={() => api.openDataFolder()}>Abrir carpeta de datos y registros</button>
+          <button className="btn" onClick={async () => { const r = await api.copyReport(); if (r?.ok) setBackupMsg(`Informe copiado al portapapeles${r.errors ? ` (${r.errors} avisos o errores en el registro)` : ''}. Pégalo en el chat cuando algo falle.`); }}>Copiar informe</button>
         </div>
         <span className="note">Importar reemplaza la biblioteca, los ajustes y las reproducciones actuales, y reinicia Surco. {trackCount ? `Ahora hay ${trackCount.toLocaleString('es-CL')} pistas en la biblioteca.` : ''}</span>
         {backupMsg && <span className="note" role="status">{backupMsg}</span>}
@@ -110,6 +112,21 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
       <section>
         <h2>Organización</h2>
         <Toggle label="Llevar archivos acompañantes" hint="Al mover un álbum completo, también se mueven sus carátulas, .cue y .log." on={settings.moveSidecars} set={(v) => saveSettings({ moveSidecars: v })} />
+      </section>
+      <section>
+        <h2>Acerca de Surco</h2>
+        <div className="about">
+          <img src={logo} alt="" />
+          <div>
+            <div style={{ fontWeight: 600, fontSize: 16 }}>Surco {about?.version}</div>
+            <div className="ver">Electron {about?.versions?.electron} · Chromium {about?.versions?.chrome} · Node {about?.versions?.node}</div>
+            <div className="dim" style={{ fontSize: 13, marginTop: 4 }}>Reproductor y organizador de música hecho a medida. Parte del ecosistema Surco (Windows, Surco TV y Surco móvil).</div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button className="btn" onClick={showHelp}>Atajos de teclado (F1)</button>
+          <button className="btn" onClick={() => api.openExternal?.('https://github.com/araveauabogado-alt/surco/blob/main/CHANGELOG.md')}>Novedades de cada versión</button>
+        </div>
       </section>
     </div>
   );

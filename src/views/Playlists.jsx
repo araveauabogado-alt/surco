@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import QueueList, { NameField } from '../components/QueueList.jsx';
 import { Play, Shuffle } from '../icons.jsx';
-import { fmtLong, nf } from '../util.js';
+import { fmtLong, matches, nf } from '../util.js';
 
 // Vista «Listas»: la cola actual (editable) y las listas guardadas.
 export default function Playlists({ api, player, playlists, tracksById, coverMeta }) {
   const [sel, setSel] = useState('queue');
   const [naming, setNaming] = useState(null); // 'save' | 'rename' | 'new'
   const [msg, setMsg] = useState(null);
+  const [q, setQ] = useState('');
   const list = playlists.find((l) => l.id === sel) || null;
   const current = sel !== 'queue' && !list ? 'queue' : sel;
   const say = (t) => {
@@ -22,6 +23,20 @@ export default function Playlists({ api, player, playlists, tracksById, coverMet
   const queueRows = useMemo(() => player.queue.map(rowOf).filter(Boolean), [player.queue, tracksById, coverMeta]); // eslint-disable-line react-hooks/exhaustive-deps
   const listRows = useMemo(() => (list ? list.ids.map(rowOf).filter(Boolean) : []), [list, tracksById, coverMeta]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = (rows) => rows.reduce((s, r) => s + (r.duration || 0), 0);
+  // Búsqueda dentro de la cola o la lista: conserva la posición real de cada pista.
+  const filter = (rows) => {
+    if (!q.trim()) return rows;
+    return rows.map((r, i) => ({ ...r, i })).filter((r) => {
+      const t = tracksById.get(r.id);
+      return t && matches(t, q);
+    });
+  };
+  const searchBox = (
+    <label className="search qsearch">
+      <span style={{ position: 'absolute', left: -9999 }}>Buscar en la lista</span>
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar en esta lista…" onKeyDown={(e) => e.key === 'Escape' && setQ('')} />
+    </label>
+  );
 
   const importLists = async () => {
     const r = await api.importPlaylists();
@@ -31,13 +46,13 @@ export default function Playlists({ api, player, playlists, tracksById, coverMet
   return (
     <div className="pl">
       <aside className="pl-side" aria-label="Listas">
-        <button className={`pl-item ${current === 'queue' ? 'on' : ''}`} onClick={() => setSel('queue')}>
+        <button className={`pl-item ${current === 'queue' ? 'on' : ''}`} onClick={() => { setSel('queue'); setQ(''); }}>
           <b>Cola actual</b>
           <span className="dim">{nf.format(player.queue.length)} pistas</span>
         </button>
         <div className="pl-label">Listas guardadas</div>
         {playlists.map((l) => (
-          <button key={l.id} className={`pl-item ${current === l.id ? 'on' : ''}`} onClick={() => { setSel(l.id); setNaming(null); }}>
+          <button key={l.id} className={`pl-item ${current === l.id ? 'on' : ''}`} onClick={() => { setSel(l.id); setNaming(null); setQ(''); }}>
             <b>{l.name}</b>
             <span className="dim">{nf.format(l.ids.length)} pistas</span>
           </button>
@@ -73,7 +88,8 @@ export default function Playlists({ api, player, playlists, tracksById, coverMet
                 )}
               </div>
             </div>
-            <QueueList items={queueRows} current={player.index} onJump={player.jumpTo} onMove={player.moveItem} onRemove={player.removeAt} empty="La cola está vacía. Reproduce un álbum o usa «Agregar a…» → cola." />
+            {queueRows.length > 8 && searchBox}
+            <QueueList items={filter(queueRows)} filtered={!!q.trim()} current={player.index} onJump={player.jumpTo} onMove={player.moveItem} onRemove={player.removeAt} empty="La cola está vacía. Reproduce un álbum o usa «Agregar a…» → cola." />
           </>
         ) : (
           <>
@@ -97,8 +113,10 @@ export default function Playlists({ api, player, playlists, tracksById, coverMet
                 <button className="btn small danger" onClick={async () => { if (confirmDelete(list.name)) { await api.deletePlaylist(list.id); setSel('queue'); } }}>Eliminar</button>
               </div>
             </div>
+            {listRows.length > 8 && searchBox}
             <QueueList
-              items={listRows}
+              items={filter(listRows)}
+              filtered={!!q.trim()}
               onJump={(i) => player.playList(listRows.map((r) => r.id), i)}
               onMove={(from, to) => {
                 const ids = listRows.map((r) => r.id);

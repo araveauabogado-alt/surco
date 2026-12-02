@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, protocol, screen, shell, systemPreferences, Tray, utilityProcess } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, protocol, screen, shell, systemPreferences, Tray, utilityProcess } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -462,9 +462,37 @@ function registerIpc() {
     playlists: playlistSummary(),
     session: e.sender === win?.webContents ? session : null,
     version: app.getVersion(),
+    versions: { electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node },
     libInfo: { loadSource: library.loadSource, savedAt: library.lastSave ? new Date(library.lastSave).toISOString() : null, dataDir: app.getPath('userData') }
   }));
   ipcMain.on('engine:connect', (e) => connectEngine(e.sender));
+  // «Copiar informe»: versión, equipo, biblioteca y las últimas líneas del registro,
+  // listo para pegar en un mensaje cuando algo falla.
+  ipcMain.handle('report:copy', async () => {
+    const os = await import('node:os');
+    const logDir = path.join(app.getPath('userData'), 'logs');
+    let logText = '';
+    try {
+      const old = fs.existsSync(path.join(logDir, 'surco.old.log')) ? fs.readFileSync(path.join(logDir, 'surco.old.log'), 'utf8') : '';
+      logText = (old + fs.readFileSync(path.join(logDir, 'surco.log'), 'utf8')).split('\n').slice(-250).join('\n');
+    } catch {}
+    const tracks = library.snapshot();
+    const errors = logText.split('\n').filter((l) => / \[(error|warn)\] /.test(l)).length;
+    const text = [
+      `Informe de Surco ${app.getVersion()} — ${new Date().toLocaleString('es-CL')}`,
+      `Windows ${os.release()} ${process.arch} · Electron ${process.versions.electron} · ${Math.round(os.totalmem() / 2 ** 30)} GB RAM`,
+      `Memoria de Surco: ${Math.round(process.memoryUsage().rss / 2 ** 20)} MB (proceso principal)`,
+      `Biblioteca: ${tracks.length} pistas · carpetas: ${(settings.data.folders || []).join(' | ')} · cargada desde: ${library.loadSource}`,
+      `Listas: ${playlists.lists.length} · cola: ${lastQueue?.total ?? 0} pistas`,
+      `Avisos y errores en el registro (últimas 250 líneas): ${errors}`,
+      '',
+      '--- Registro ---',
+      logText.trim()
+    ].join('\r\n');
+    clipboard.writeText(text);
+    return { ok: true, errors, chars: text.length };
+  });
+
   ipcMain.on('session:save', (_e, s) => {
     if (!s || !Array.isArray(s.queue)) return;
     session = { ...s, queue: s.queue.slice(0, 20000), savedAt: Date.now() };
@@ -590,6 +618,9 @@ function registerIpc() {
       log.warn('registro de programa predeterminado', e);
       return { ok: false, error: e.message };
     }
+  });
+  ipcMain.handle('open:external', (_e, url) => {
+    if (/^https:\/\/github\.com\/araveauabogado-alt\//.test(String(url))) shell.openExternal(url);
   });
   ipcMain.handle('defaults:open', () => shell.openExternal('ms-settings:defaultapps?registeredAppUser=Surco'));
   ipcMain.handle('defaults:unregister', async () => {

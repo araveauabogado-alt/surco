@@ -340,3 +340,15 @@ select.textinput { padding: 0 8px; }
 .addmenu .menusep { height: 1px; background: var(--line, #2a2e35); margin: 4px 2px; }
 .addmenu .qname { padding: 4px; }
 .addmsg { font-size: 12px; color: var(--accent); }
+
+/* --- 0.9: búsqueda en la cola, ayuda de atajos, Acerca de */
+.qsearch { max-width: 320px; }
+.kbhelp { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; padding: 30px; }
+.kbcard { background: var(--panel, #16181b); border: 1px solid var(--line, #2a2e35); border-radius: 14px; padding: 22px 26px; width: min(920px, 100%); max-height: 100%; overflow: auto; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
+.kbcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px 28px; margin-top: 12px; }
+.kbcols h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 12px 0 6px; }
+.kbrow { display: flex; gap: 12px; align-items: baseline; padding: 4px 0; font-size: 13px; }
+.kbrow kbd { flex: 0 0 auto; min-width: 116px; font-family: var(--mono); font-size: 11.5px; color: var(--accent); }
+.about { display: flex; gap: 16px; align-items: center; }
+.about img { width: 56px; height: 56px; border-radius: 12px; }
+.about .ver { font-family: var(--mono); font-size: 12px; color: var(--muted); }

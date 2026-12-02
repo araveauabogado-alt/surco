@@ -14,6 +14,7 @@ import Duplicates from './views/Duplicates.jsx';
 import Artist from './views/Artist.jsx';
 import Autofill from './views/Autofill.jsx';
 import Playlists from './views/Playlists.jsx';
+import { SHORTCUTS, actionFor } from './shortcuts.js';
 import { usePlayer } from './player.js';
 import { applyTheme } from './theme.js';
 import { albumKey, commonFolder, groupAlbums, inFolder, isIncomplete, matches } from './util.js';
@@ -183,7 +184,9 @@ export default function App({ api, boot }) {
     setView(v);
     if (v !== 'albums') setArtistFilter(null);
   };
+  const backFromAlbum = useRef('albums');
   const openAlbum = (key) => {
+    backFromAlbum.current = ['artist', 'albums', 'tracks'].includes(view) ? view : 'albums';
     setAlbumSel(key);
     setView('album');
   };
@@ -213,16 +216,46 @@ export default function App({ api, boot }) {
     }
   };
 
-  // Barra espaciadora: reproducir / pausar (salvo al escribir en un campo).
+  // Atajos de teclado (lista y ayuda en src/shortcuts.js; F1 la muestra).
+  const [help, setHelp] = useState(false);
+  const searchRef = useRef(null);
+  const unmuted = useRef(null);
+  const keyCtx = useRef(null);
+  keyCtx.current = { player, view };
   useEffect(() => {
     const onKey = (e) => {
-      if (e.code !== 'Space' || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(e.target.tagName)) return;
+      if (e.key === 'Escape' && help) return setHelp(false);
+      const tag = e.target.tagName;
+      const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || e.target.isContentEditable;
+      // En un botón, Espacio lo pulsa (no pausa la música).
+      if (tag === 'BUTTON' && e.code === 'Space') return;
+      const a = actionFor(e, typing);
+      if (!a) return;
       e.preventDefault();
-      player.toggle();
+      const { player: p, view: v } = keyCtx.current;
+      if (a.type === 'toggle') p.toggle();
+      else if (a.type === 'step') p.step(a.dir);
+      else if (a.type === 'seek') p.current && p.seek(Math.max(0, Math.min((p.duration || 0) - 1, (p.time || 0) + a.delta)));
+      else if (a.type === 'volume') p.setVolume(Math.max(0, Math.min(1, Math.round((p.volume + a.delta) * 100) / 100)));
+      else if (a.type === 'mute') {
+        if (p.volume > 0) {
+          unmuted.current = p.volume;
+          p.setVolume(0);
+        } else p.setVolume(unmuted.current || 0.8);
+      } else if (a.type === 'shuffle') p.setShuffle(!p.shuffle);
+      else if (a.type === 'repeat') p.setRepeat({ off: 'all', all: 'one', one: 'off' }[p.repeat]);
+      else if (a.type === 'view') go(a.view);
+      else if (a.type === 'back') setView(v === 'album' ? backFromAlbum.current : v === 'artist' ? 'artists' : 'albums');
+      else if (a.type === 'help') setHelp((h) => !h);
+      else if (a.type === 'search') {
+        if (!['albums', 'artists', 'tracks'].includes(v)) go('albums');
+        setTimeout(() => searchRef.current?.focus(), 0);
+        setTimeout(() => searchRef.current?.select(), 0);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [player.toggle]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [help]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const empty = !tracks.length;
   const title = view === 'album' || view === 'artist' ? '' : TITLES[view];
@@ -239,12 +272,13 @@ export default function App({ api, boot }) {
               <label className="search">
                 <Search />
                 <span style={{ position: 'absolute', left: -9999 }}>Buscar</span>
-                <input placeholder="Buscar artista, álbum, género, ruta…" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <input ref={searchRef} placeholder="Buscar artista, álbum, género, ruta…  (Ctrl+F)" value={query} onChange={(e) => setQuery(e.target.value)} />
               </label>
             )}
           </div>
         )}
 
+        {help && <ShortcutHelp close={() => setHelp(false)} />}
         <ErrorBoundary resetKey={view}>
         {empty && view !== 'settings' && (
           <div className="empty">
@@ -259,7 +293,7 @@ export default function App({ api, boot }) {
           <AlbumDetail
             album={allAlbums.find((a) => a.key === albumSel)}
             player={player}
-            back={() => setView('albums')}
+            back={() => setView(backFromAlbum.current)}
             editTracks={editTracks}
             editFolder={(ts) => pickFolder(commonFolder(ts))}
             showInFolder={api.showInFolder}
@@ -289,7 +323,7 @@ export default function App({ api, boot }) {
         {!empty && view === 'organize' && (
           <Organize api={api} settings={settings} saveSettings={saveSettings} selectionIds={[...selection]} beforeMove={() => player.release()} libVersion={tracks} />
         )}
-        {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} libInfo={boot.libInfo} trackCount={tracks.length} />}
+        {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} libInfo={boot.libInfo} trackCount={tracks.length} about={{ version: boot.version, versions: boot.versions }} showHelp={() => setHelp(true)} />}
         </ErrorBoundary>
       </main>
       <PlayerBar p={player} onOpenAlbum={(t) => openAlbum(albumKey(t))} onMini={() => api.openMini()} onEq={() => setEqOpen((o) => !o)} eqOn={!!settings.eq?.on} eqOpen={eqOpen} />
@@ -307,5 +341,32 @@ export default function App({ api, boot }) {
       )}
     </div>
     </CoverMeta.Provider>
+  );
+}
+
+// Ayuda de atajos (F1).
+function ShortcutHelp({ close }) {
+  return (
+    <div className="kbhelp" role="dialog" aria-modal="true" aria-label="Atajos de teclado" onClick={close}>
+      <div className="kbcard" onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 style={{ margin: 0 }}>Atajos de teclado</h2>
+          <button className="btn small" onClick={close} autoFocus>Cerrar</button>
+        </div>
+        <div className="kbcols">
+          {SHORTCUTS.map(([group, rows]) => (
+            <div key={group}>
+              <h3>{group}</h3>
+              {rows.map(([k, d]) => (
+                <div className="kbrow" key={k}>
+                  <kbd>{k}</kbd>
+                  <span>{d}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

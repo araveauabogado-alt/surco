@@ -5,7 +5,7 @@ import { coverUrl, fmtTime } from '../util.js';
 // items: [{ id, title, artist, coverId, coverRev, duration }]; `offset` es la posición
 // absoluta en la cola del primer elemento; `current` la de la pista que suena.
 // Doble clic (o Enter) salta; se arrastra para reordenar; × quita.
-export default function QueueList({ items, offset = 0, current = -1, onJump, onMove, onRemove, compact = false, empty = 'La cola está vacía.' }) {
+export default function QueueList({ items, offset = 0, current = -1, onJump, onMove, onRemove, compact = false, empty = 'La cola está vacía.', filtered = false }) {
   const [drag, setDrag] = useState(null); // posición absoluta que se arrastra
   const [over, setOver] = useState(null);
   if (!items.length) return <div className="qempty">{empty}</div>;
@@ -17,13 +17,14 @@ export default function QueueList({ items, offset = 0, current = -1, onJump, onM
   return (
     <ol className={`qlist ${compact ? 'compact' : ''}`} aria-label="Cola de reproducción">
       {items.map((t, k) => {
-        const i = offset + k;
+        // Con filtro, cada elemento trae su posición real (`i`) y no se arrastra.
+        const i = t.i ?? offset + k;
         const cover = coverUrl(t.coverId, t.coverRev);
         return (
           <li
             key={`${t.id}:${i}`}
             className={`qrow ${i === current ? 'playing' : ''} ${i < current ? 'past' : ''} ${over === i ? (drag < i ? 'over-after' : 'over-before') : ''} ${drag === i ? 'dragging' : ''}`}
-            draggable
+            draggable={!filtered}
             onDragStart={(e) => {
               setDrag(i);
               e.dataTransfer.effectAllowed = 'move';
@@ -46,13 +47,13 @@ export default function QueueList({ items, offset = 0, current = -1, onJump, onM
             onKeyDown={(e) => {
               if (e.key === 'Enter') onJump(i);
               else if (e.key === 'Delete') onRemove(i);
-              else if (e.altKey && e.key === 'ArrowUp' && i > 0) onMove(i, i - 1);
-              else if (e.altKey && e.key === 'ArrowDown') onMove(i, i + 1);
+              else if (!filtered && e.altKey && e.key === 'ArrowUp' && i > 0) onMove(i, i - 1);
+              else if (!filtered && e.altKey && e.key === 'ArrowDown') onMove(i, i + 1);
             }}
             tabIndex={0}
-            title="Doble clic para reproducir · arrastra para reordenar"
+            title={filtered ? 'Doble clic para reproducir' : 'Doble clic para reproducir · arrastra para reordenar'}
           >
-            <span className="qgrip" aria-hidden="true">⋮⋮</span>
+            <span className="qgrip" aria-hidden="true">{filtered ? '' : '⋮⋮'}</span>
             {!compact && <span className="qcover">{cover ? <img src={cover} alt="" draggable={false} /> : null}</span>}
             <span className="qtext">
               <span className="qt1">{t.title}</span>
