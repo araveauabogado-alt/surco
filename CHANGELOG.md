@@ -1,5 +1,17 @@
 # Cambios de Surco
 
+## 0.9.0 — 2026-12-02
+- **Continuar donde quedó:** al abrir Surco vuelve la última cola, en pausa en la misma pista y posición, también después de un cierre inesperado (Ajustes → Reproducción para desactivarlo).
+- **Deshacer cambios de etiquetas:** después de guardar en Edición masiva, por carpeta o en la página de artista aparece «Deshacer» (también Ctrl+Z). Se restaura el valor exacto de cada campo, incluidos varios artistas por separado y la carátula, aunque la pista se haya movido. Ajustes → «Cambios de etiquetas recientes» guarda los últimos 20.
+- **Atajos de teclado:** siguiente/anterior (Ctrl+←/→), adelantar/retroceder 10 s (Shift+←/→), volumen (Ctrl+↑/↓), silenciar (Ctrl+Shift+M), aleatorio (Ctrl+S), repetir (Ctrl+R), buscar (Ctrl+F), secciones (Ctrl+1…4, Ctrl+,), volver (Alt+←). F1 muestra la lista completa.
+- Búsqueda dentro de la cola y de cada lista guardada.
+- **Actualización automática:** Surco revisa GitHub al abrir y cada 6 horas, descarga la versión nueva en segundo plano y la instala al cerrar (o al tiro con «Reiniciar ahora»). Se puede desactivar en Ajustes → Acerca de Surco.
+- **Instalador de Windows:** instalación por usuario en la misma carpeta de siempre, con acceso en el menú Inicio y en el escritorio y desinstalador en Configuración → Aplicaciones. Los datos (biblioteca, listas, ajustes) no se tocan.
+- Ajustes → «Copiar informe»: versión, equipo, biblioteca y las últimas líneas del registro, listo para pegar cuando algo falla.
+- Ajustes → «Acerca de Surco» con la versión.
+- Al abrir se ve el logo mientras carga la biblioteca (antes, la ventana quedaba en negro). El tiempo de arranque queda en el registro.
+- Tipografía BIZ UDPGothic en toda la interfaz (japonés completo y latín con tildes).
+
 ## 0.8.0 — 2026-12-02
 - **Japonés (corrección importante):** Organizar, la página de artista, Duplicados y Completar datos ya no borran el texto en japonés al comparar. Antes las carpetas en japonés nunca «cumplían» el formato (Organizar proponía renombrarlas), artistas japoneses distintos podían mezclarse en una misma página y los títulos solo en japonés no se comparaban. Ahora se unifican ancho completo y medio ancho (ＡＢＣ = ABC, ｶﾀｶﾅ = カタカナ) sin romper el dakuten.
 - Artistas múltiples en japonés: se separan también por «；» y « ／ » (nunca por «・», «×» ni «、»).

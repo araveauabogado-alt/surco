@@ -22,6 +22,7 @@ export const SHORTCUTS = [
     ['Ctrl + 4', 'Edición masiva'],
     ['Ctrl + ,', 'Ajustes'],
     ['Alt + ←', 'Volver'],
+    ['Ctrl + Z', 'Deshacer el último cambio de etiquetas'],
     ['F1', 'Esta ayuda']
   ]],
   ['Cola y listas', [
@@ -39,6 +40,7 @@ export function actionFor(e, typing) {
   if (e.key === 'F1') return { type: 'help' };
   if (ctrl && !e.altKey && e.code === 'KeyF') return { type: 'search' };
   if (typing) return null;
+  if (ctrl && !e.altKey && !e.shiftKey && e.code === 'KeyZ') return { type: 'undo' };
   if (e.code === 'Space' && !ctrl && !e.altKey) return { type: 'toggle' };
   if (ctrl && !e.altKey && !e.shiftKey) {
     if (e.key === 'ArrowRight') return { type: 'step', dir: 1 };

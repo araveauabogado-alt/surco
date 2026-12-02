@@ -20,6 +20,7 @@ import { Playlists, pathKey, readM3u, toM3u8 } from './playlists.js';
 import { audioArgs, register as registerDefaults, status as defaultsStatus, unregister as unregisterDefaults } from './defaults.js';
 import { readTrack, sha1 } from './reader.js';
 import { startUpdater } from './updater.js';
+import { TagUndo } from './tagundo.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = !!process.env.SURCO_DEV_URL;
@@ -42,6 +43,7 @@ let plays;
 let playlists;
 let lastQueue = null;
 let updater = null;
+let tagUndo = null;
 // Sesión de reproducción (cola, posición): se guarda seguido para retomar al abrir,
 // también después de un cierre inesperado.
 let session = null;
@@ -148,7 +150,7 @@ function resumeEngine() {
   enginePost({ type: 'resume' });
 }
 
-const FREEING = new Set(['tags:write', 'organize:apply', 'organize:undo', 'files:trash', 'autofill:apply', 'autofill:undo']);
+const FREEING = new Set(['tags:write', 'tags:undo', 'organize:apply', 'organize:undo', 'files:trash', 'autofill:apply', 'autofill:undo']);
 function handle(channel, fn) {
   ipcMain.handle(channel, !FREEING.has(channel) ? fn : async (...args) => {
     try {
@@ -543,16 +545,41 @@ function registerIpc() {
   });
 
   // items: [{ id, changes }]; cover: ruta de imagen, null para quitarla, undefined para no tocarla.
-  handle('tags:write', async (_e, { items, cover }) => {
-    const resolved = items.map((it) => ({ path: byId.get(it.id), changes: it.changes })).filter((it) => it.path);
+  handle('tags:write', async (_e, { items, cover, label }) => {
+    const resolved = items.map((it) => ({ id: it.id, path: byId.get(it.id), changes: it.changes })).filter((it) => it.path);
     await freeFiles(resolved.map((r) => r.path));
+    // Estado previo para poder deshacer (si falla, se escribe igual pero se avisa).
+    let undoId = null;
+    try {
+      undoId = await tagUndo.capture(resolved, cover !== undefined, label || `Etiquetas de ${resolved.length === 1 ? '1 archivo' : `${resolved.length} archivos`}`);
+    } catch (e) {
+      log.warn('No se pudo guardar el estado para deshacer', e);
+    }
     markWritten(resolved.map((r) => r.path));
     const res = writeMany(resolved, cover, (p) => send('task:progress', { label: 'Guardando etiquetas', ...p }));
     const delta = await library.refresh(res.ok, { coverChanged: cover !== undefined });
     if (cover !== undefined) await Promise.all([...new Set(delta.upserts.map((t) => t.coverId).filter(Boolean))].map((id) => thumbs.ensure(id).catch(() => null)));
     pushDelta(delta);
     for (const f of res.failed) log.warn('No se pudo guardar etiquetas', f.path, f.error);
-    return res;
+    if (undoId) broadcast('tags:history', tagUndo.history());
+    return { ...res, undoId };
+  });
+
+  ipcMain.handle('tags:history', () => tagUndo.history());
+  handle('tags:undo', async (_e, id) => {
+    const res = await tagUndo.undo(
+      id,
+      (tid, p) => byId.get(tid) || (fs.existsSync(p) ? p : null),
+      async (paths) => {
+        await freeFiles(paths);
+        markWritten(paths);
+      }
+    );
+    const delta = await library.refresh(res.ok, { coverChanged: true });
+    await Promise.all([...new Set(delta.upserts.map((t) => t.coverId).filter(Boolean))].map((cid) => thumbs.ensure(cid).catch(() => null)));
+    pushDelta(delta);
+    broadcast('tags:history', tagUndo.history());
+    return { restored: res.ok.length, failed: res.failed, missing: res.missing };
   });
 
   // mode "folders": solo carpetas "Artista del álbum - Álbum"; mode "pattern": patrón completo.
@@ -1291,6 +1318,7 @@ app.whenReady().then(async () => {
   thumbs = new Thumbs(path.join(dataDir, 'thumbs'), library);
   reindex();
   organizer = new Organizer(dataDir);
+  tagUndo = await new TagUndo(path.join(dataDir, 'tag-undo')).load();
   plays = new Plays(path.join(dataDir, 'plays.json'));
   await plays.load();
   playlists = await new Playlists(path.join(dataDir, 'playlists.json')).load();

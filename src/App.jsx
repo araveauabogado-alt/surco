@@ -209,14 +209,35 @@ export default function App({ api, boot }) {
     }
   };
 
+  // Último cambio de etiquetas, para ofrecer «Deshacer» (también con Ctrl+Z).
+  const [tagUndo, setTagUndo] = useState(null);
+  const undoTimer = useRef(null);
+  const showUndo = (u) => {
+    clearTimeout(undoTimer.current);
+    setTagUndo(u);
+    if (u && !u.busy) undoTimer.current = setTimeout(() => setTagUndo(null), 20000);
+  };
   const saveTags = async (items, cover) => {
     const resume = player.release(items.map((i) => i.id));
     try {
-      return await api.writeTags(items, cover);
+      const res = await api.writeTags(items, cover);
+      if (res?.undoId) showUndo({ id: res.undoId, text: `Etiquetas guardadas en ${res.ok.length === 1 ? '1 archivo' : `${res.ok.length} archivos`}.` });
+      return res;
     } finally {
       resume();
     }
   };
+  const undoTags = async (id) => {
+    showUndo({ id, busy: true, text: 'Deshaciendo…' });
+    try {
+      const r = await api.undoTags(id);
+      showUndo({ done: true, text: `Se restauraron ${r.restored === 1 ? '1 archivo' : `${r.restored} archivos`}${r.failed.length ? ` (${r.failed.length} no se pudieron)` : ''}${r.missing ? ` · ${r.missing} ya no existen` : ''}.` });
+    } catch (e) {
+      showUndo({ done: true, text: String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') });
+    }
+  };
+  const undoRef = useRef(null);
+  undoRef.current = tagUndo;
 
   // Atajos de teclado (lista y ayuda en src/shortcuts.js; F1 la muestra).
   const [help, setHelp] = useState(false);
@@ -249,6 +270,10 @@ export default function App({ api, boot }) {
       else if (a.type === 'view') go(a.view);
       else if (a.type === 'back') setView(v === 'album' ? backFromAlbum.current : v === 'artist' ? 'artists' : 'albums');
       else if (a.type === 'help') setHelp((h) => !h);
+      else if (a.type === 'undo') {
+        const u = undoRef.current;
+        if (u?.id && !u.busy && !u.done) undoTags(u.id);
+      }
       else if (a.type === 'search') {
         if (!['albums', 'artists', 'tracks'].includes(v)) go('albums');
         setTimeout(() => searchRef.current?.focus(), 0);
@@ -281,6 +306,13 @@ export default function App({ api, boot }) {
         )}
 
         {help && <ShortcutHelp close={() => setHelp(false)} />}
+        {tagUndo && (
+          <div className="updbar undobar" role="status">
+            <span>{tagUndo.text}</span>
+            {tagUndo.id && !tagUndo.busy && !tagUndo.done && <button className="btn small" onClick={() => undoTags(tagUndo.id)}>Deshacer (Ctrl+Z)</button>}
+            {(tagUndo.done || !tagUndo.id) && <button className="btn small" onClick={() => setTagUndo(null)}>Cerrar</button>}
+          </div>
+        )}
         {update?.status === 'ready' && (
           <div className="updbar" role="status">
             <span>Surco {update.version} está lista. Se instala sola al cerrar Surco.</span>
@@ -331,7 +363,7 @@ export default function App({ api, boot }) {
         {!empty && view === 'organize' && (
           <Organize api={api} settings={settings} saveSettings={saveSettings} selectionIds={[...selection]} beforeMove={() => player.release()} libVersion={tracks} />
         )}
-        {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} libInfo={boot.libInfo} trackCount={tracks.length} about={{ version: boot.version, versions: boot.versions }} showHelp={() => setHelp(true)} update={update} />}
+        {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} libInfo={boot.libInfo} trackCount={tracks.length} about={{ version: boot.version, versions: boot.versions }} showHelp={() => setHelp(true)} update={update} undoTags={undoTags} />}
         </ErrorBoundary>
       </main>
       <PlayerBar p={player} onOpenAlbum={(t) => openAlbum(albumKey(t))} onMini={() => api.openMini()} onEq={() => setEqOpen((o) => !o)} eqOn={!!settings.eq?.on} eqOpen={eqOpen} />

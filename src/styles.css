@@ -354,3 +354,6 @@ select.textinput { padding: 0 8px; }
 .about img { width: 56px; height: 56px; border-radius: 12px; }
 .about .ver { font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .updbar { display: flex; align-items: center; gap: 14px; justify-content: space-between; background: color-mix(in srgb, var(--accent) 14%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 10px; padding: 8px 10px 8px 14px; margin-bottom: 14px; font-size: 13px; }
+.taghist { display: flex; flex-direction: column; }
+.taghist-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 96px; gap: 14px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line, #2a2e35); font-size: 13px; }
+.taghist-row > :last-child { justify-self: end; }

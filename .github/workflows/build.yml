@@ -1,12 +1,13 @@
-# Compila Surco para Windows en cada push a main y publica el instalador en
-# GitHub Releases (v<versión de package.json>). Surco se actualiza solo desde ahí.
+# Compila Surco para Windows. En main publica el instalador en GitHub Releases
+# (v<versión de package.json>) y Surco se actualiza solo desde ahí. En las ramas
+# wip-* solo compila: el instalador queda como artefacto para probarlo antes.
 # Si la versión ya está publicada, no se vuelve a publicar: hay que subir la versión.
 # Para no compilar (solo docs): poner [skip ci] en el mensaje del commit.
 name: Windows
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'wip-*']
   workflow_dispatch:
 
 permissions:
@@ -29,7 +30,7 @@ jobs:
         run: |
           for f in tests/*.test.js; do node --test "$f" || exit 1; done
       - name: Compilar y publicar
-        run: npm run dist:ci
+        run: npx vite build && npx electron-builder --win nsis --x64 --publish ${{ github.ref == 'refs/heads/main' && 'always' || 'never' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/upload-artifact@v4

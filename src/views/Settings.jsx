@@ -14,7 +14,7 @@ function Toggle({ label, hint, on, set }) {
   );
 }
 
-export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan, libInfo, trackCount, about, showHelp, update }) {
+export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan, libInfo, trackCount, about, showHelp, update, undoTags }) {
   const closeAction = settings.closeAction || (settings.closeToTray ? 'tray' : 'minimize');
   const [backupMsg, setBackupMsg] = useState(null);
   return (
@@ -90,6 +90,8 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
         <span className="note">Al minimizar o pasar a la bandeja la música no se detiene. Para salir del todo, usa «Salir» en el menú del ícono de la bandeja.</span>
         <Toggle label="Reproductor mini siempre encima" hint="También se cambia con la chincheta del mini o con Ctrl+Alt+T." on={settings.miniPinned} set={(v) => api.pinMini(v)} />
       </section>
+
+      <TagHistory api={api} undoTags={undoTags} />
 
       {platform === 'win32' && <DefaultApp api={api} registered={!!settings.defaultRegistered} />}
 
@@ -177,4 +179,29 @@ function updateText(u) {
   if (u.status === 'ready') return `Surco ${u.version} está descargada y se instalará al cerrar.`;
   if (u.status === 'error') return `No se pudo revisar: ${u.error}`;
   return '';
+}
+
+// Cambios de etiquetas recientes (los últimos 20), con «Deshacer».
+function TagHistory({ api, undoTags }) {
+  const [items, setItems] = useState(null);
+  useEffect(() => {
+    api.tagHistory?.().then(setItems);
+    return api.onTagHistory?.(setItems);
+  }, [api]);
+  if (!items?.length) return null;
+  return (
+    <section>
+      <h2>Cambios de etiquetas recientes</h2>
+      <span className="note">Se guardan los últimos 20, con el valor exacto que tenía cada campo (y la carátula, si cambió).</span>
+      <div className="taghist">
+        {items.map((h) => (
+          <div key={h.id} className="taghist-row">
+            <span>{h.label}</span>
+            <span className="dim">{new Date(h.at).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+            {h.undone ? <span className="dim">Deshecho</span> : <button className="btn small" onClick={() => undoTags(h.id)}>Deshacer</button>}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
 }

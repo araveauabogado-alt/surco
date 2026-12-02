@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { File, Picture, PictureType, TagTypes } from 'node-taglib-sharp';
+import { ByteVector, File, Picture, PictureType, TagTypes } from 'node-taglib-sharp';
 
 // Qué tipo de etiqueta crear si el archivo no tiene ninguna.
 function preferredTagType(file) {
@@ -71,4 +71,65 @@ function friendlyError(e) {
   if (/EBUSY|EPERM|locked/i.test(msg)) return 'El archivo está en uso por otro programa.';
   if (/EACCES|read-only/i.test(msg)) return 'Sin permiso de escritura (¿archivo de solo lectura?).';
   return msg;
+}
+
+// --- Deshacer: lectura exacta de los campos que se van a cambiar (con varios valores
+// tal cual estaban) y restauración posterior.
+const FIELDS = {
+  title: (t) => t.title ?? null,
+  artist: (t) => [...(t.performers || [])],
+  albumArtist: (t) => [...(t.albumArtists || [])],
+  album: (t) => t.album ?? null,
+  year: (t) => t.year || 0,
+  genre: (t) => [...(t.genres || [])],
+  trackNo: (t) => t.track || 0,
+  trackTotal: (t) => t.trackCount || 0,
+  discNo: (t) => t.disc || 0,
+  compilation: (t) => !!t.isCompilation
+};
+
+// Devuelve { fields, pictures? } con el valor actual de cada campo pedido.
+export function readRaw(file, keys, withPictures) {
+  const f = File.createFromPath(file);
+  try {
+    const t = f.tag;
+    const fields = {};
+    for (const k of keys) if (FIELDS[k]) fields[k] = FIELDS[k](t);
+    const out = { fields };
+    if (withPictures) out.pictures = (t.pictures || []).map((p) => ({ data: Buffer.from(p.data.toByteArray()), mime: p.mimeType, type: p.type, description: p.description || '' }));
+    return out;
+  } finally {
+    f.dispose();
+  }
+}
+
+export function restoreRaw(file, raw) {
+  const f = File.createFromPath(file);
+  try {
+    f.getTag(preferredTagType(file), true);
+    const t = f.tag;
+    const v = raw.fields || {};
+    if ('title' in v) t.title = v.title || undefined;
+    if ('artist' in v) t.performers = v.artist;
+    if ('albumArtist' in v) t.albumArtists = v.albumArtist;
+    if ('album' in v) t.album = v.album || undefined;
+    if ('year' in v) t.year = v.year;
+    if ('genre' in v) t.genres = v.genre;
+    if ('trackNo' in v) t.track = v.trackNo;
+    if ('trackTotal' in v) t.trackCount = v.trackTotal;
+    if ('discNo' in v) t.disc = v.discNo;
+    if ('compilation' in v) t.isCompilation = v.compilation;
+    if (raw.pictures) {
+      t.pictures = raw.pictures.map((p) => {
+        const pic = Picture.fromData(ByteVector.fromByteArray(p.data));
+        pic.type = p.type;
+        if (p.mime) pic.mimeType = p.mime;
+        if (p.description) pic.description = p.description;
+        return pic;
+      });
+    }
+    f.save();
+  } finally {
+    f.dispose();
+  }
 }
