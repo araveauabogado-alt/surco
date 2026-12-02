@@ -17,6 +17,8 @@ import { FingerprintCache } from './fingerprint.js';
 import { byAudio, byHash, byTags, quality } from './duplicates.js';
 import { Plays } from './plays.js';
 import { Playlists, pathKey, readM3u, toM3u8 } from './playlists.js';
+import { audioArgs, register as registerDefaults, status as defaultsStatus, unregister as unregisterDefaults } from './defaults.js';
+import { readTrack, sha1 } from './reader.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = !!process.env.SURCO_DEV_URL;
@@ -38,6 +40,12 @@ let tray = null;
 let plays;
 let playlists;
 let lastQueue = null;
+// Archivos abiertos desde el Explorador que no están en la biblioteca: se reproducen
+// sin agregarlos (id «ext:<sha1 de la ruta>»).
+const extTracks = new Map();
+let pendingOpen = null; // archivos recibidos antes de que la ventana esté lista
+let openBuffer = [];
+let openTimer = null;
 let fpCache;
 let dupesJob = null;
 let lastState = null;
@@ -69,7 +77,7 @@ function connectEngine(sender) {
   };
   port1.on('message', ({ data: m }) => {
     if (m.type === 'open') {
-      const file = byId.get(m.trackId);
+      const file = byId.get(m.trackId) || extTracks.get(m.trackId)?.path;
       if (!file) return post({ type: 'error', gen: m.gen, message: 'La pista ya no está en la biblioteca.' });
       const d = new DecodeStream({
         file,
@@ -142,6 +150,54 @@ function send(channel, payload) {
 
 function broadcast(channel, payload) {
   for (const w of [win, miniWin, trayWin]) if (w && !w.isDestroyed()) w.webContents.send(channel, payload);
+}
+
+// Resuelve rutas de audio: las de la biblioteca por su id; las demás se leen aparte.
+async function resolveOpen(paths) {
+  const byPath = new Map();
+  for (const [id, p] of byId) byPath.set(pathKey(p), id);
+  const ids = [];
+  const ext = [];
+  for (const p of paths) {
+    const known = byPath.get(pathKey(p));
+    if (known) {
+      ids.push(known);
+      continue;
+    }
+    const id = 'ext:' + sha1(path.resolve(p));
+    try {
+      let t = extTracks.get(id);
+      if (!t) {
+        const st = await fs.promises.stat(p);
+        t = await readTrack(p, st, id, library.ctx());
+        t.external = true;
+        extTracks.set(id, t);
+      }
+      ids.push(id);
+      ext.push(t);
+    } catch (e) {
+      log.warn('No se pudo abrir', p, e);
+    }
+  }
+  return { ids, tracks: ext };
+}
+
+// Junta los archivos que llegan casi juntos (Windows abre una instancia por archivo
+// al elegir varios) y los manda en una sola cola.
+function queueOpen(paths) {
+  if (!paths.length) return;
+  openBuffer.push(...paths);
+  clearTimeout(openTimer);
+  openTimer = setTimeout(async () => {
+    const list = [...new Set(openBuffer)];
+    openBuffer = [];
+    const res = await resolveOpen(list);
+    if (!res.ids.length) return;
+    if (win && !win.isDestroyed() && win.webContents.getURL()) {
+      send('covers:meta', library.coverMeta());
+      send('files:open', res);
+    } else pendingOpen = res;
+  }, 300);
 }
 
 function reindex() {
@@ -386,6 +442,7 @@ function registerIpc() {
     plays: plays.data,
     state: lastState,
     queue: lastQueue,
+    openFiles: e.sender === win?.webContents ? takePending() : null,
     playlists: playlistSummary(),
     libInfo: { loadSource: library.loadSource, savedAt: library.lastSave ? new Date(library.lastSave).toISOString() : null, dataDir: app.getPath('userData') }
   }));
@@ -496,6 +553,33 @@ function registerIpc() {
   });
 
   // --- Listas guardadas
+  // --- Programa predeterminado para audio
+  ipcMain.handle('defaults:status', () => defaultsStatus());
+  ipcMain.handle('defaults:register', async () => {
+    if (!app.isPackaged) return { ok: false, error: 'Solo funciona con Surco instalado.' };
+    try {
+      await registerDefaults(process.execPath);
+      await settings.update({ defaultRegistered: true });
+      broadcast('settings:changed', settings.data);
+      shell.openExternal('ms-settings:defaultapps?registeredAppUser=Surco');
+      return { ok: true };
+    } catch (e) {
+      log.warn('registro de programa predeterminado', e);
+      return { ok: false, error: e.message };
+    }
+  });
+  ipcMain.handle('defaults:open', () => shell.openExternal('ms-settings:defaultapps?registeredAppUser=Surco'));
+  ipcMain.handle('defaults:unregister', async () => {
+    try {
+      await unregisterDefaults(process.execPath);
+      await settings.update({ defaultRegistered: false });
+      broadcast('settings:changed', settings.data);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
   ipcMain.handle('playlists:list', () => playlistSummary());
   ipcMain.handle('playlists:create', async (_e, { name, ids }) => {
     const l = await playlists.create(name, itemsOf(ids));
@@ -1112,9 +1196,21 @@ async function createWindow() {
 if (process.env.SURCO_DATA_DIR) app.setPath('userData', process.env.SURCO_DATA_DIR);
 
 // Una sola instancia: abrir Surco otra vez muestra la ventana existente.
+// Si se abre con archivos de audio (Explorador), la instancia que ya corre los recibe.
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
-else app.on('second-instance', () => showMain());
+else
+  app.on('second-instance', (_e, argv) => {
+    const files = audioArgs(argv.slice(1), isAudio);
+    if (!files.length || !miniWin) showMain(); // con el mini abierto, solo se reproduce
+    queueOpen(files);
+  });
+
+function takePending() {
+  const p = pendingOpen;
+  pendingOpen = null;
+  return p;
+}
 
 
 app.whenReady().then(async () => {
@@ -1143,6 +1239,12 @@ app.whenReady().then(async () => {
   transcoder = new Transcoder(path.join(app.getPath('temp'), 'surco-transcode'));
   registerProtocol();
   registerIpc();
+  // Archivos con los que se abrió Surco (doble clic en el Explorador).
+  const startFiles = audioArgs(process.argv.slice(app.isPackaged ? 1 : 2), isAudio);
+  if (startFiles.length) pendingOpen = await resolveOpen(startFiles);
+  // Si Surco está registrado para abrir audio, se actualiza la ruta del programa
+  // (por si se movió o se reinstaló en otra carpeta).
+  if (app.isPackaged && settings.data.defaultRegistered) registerDefaults(process.execPath).catch((e) => log.warn('re-registro', e));
   await createWindow();
   await createTray();
   // Atajos globales: Ctrl+Alt+M alterna mini/completo; Ctrl+Alt+T fija el mini encima.

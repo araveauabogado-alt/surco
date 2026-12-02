@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { THEMES, palette } from '../theme.js';
 
 function Toggle({ label, hint, on, set }) {
@@ -89,6 +89,8 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
         <Toggle label="Reproductor mini siempre encima" hint="También se cambia con la chincheta del mini o con Ctrl+Alt+T." on={settings.miniPinned} set={(v) => api.pinMini(v)} />
       </section>
 
+      {platform === 'win32' && <DefaultApp api={api} registered={!!settings.defaultRegistered} />}
+
       <section>
         <h2>Respaldo y diagnóstico</h2>
         <span className="note">
@@ -109,5 +111,34 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
         <Toggle label="Llevar archivos acompañantes" hint="Al mover un álbum completo, también se mueven sus carátulas, .cue y .log." on={settings.moveSidecars} set={(v) => saveSettings({ moveSidecars: v })} />
       </section>
     </div>
+  );
+}
+
+// Programa predeterminado para audio (Windows): registrar y elegir en Configuración.
+function DefaultApp({ api, registered }) {
+  const [st, setSt] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const refresh = () => api.defaultsStatus().then(setSt).catch(() => {});
+  useEffect(() => {
+    refresh();
+    // Al volver de Configuración de Windows se actualiza el estado.
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const n = st?.exts?.length || 0;
+  const text = !st ? 'Revisando…' : n === st.total ? 'Surco abre todos los formatos de audio.' : n ? `Surco abre ${n} de ${st.total} formatos: ${st.exts.join(', ')}.` : registered || st.registered ? 'Surco está registrado, pero Windows todavía usa otro programa para el audio.' : 'Windows usa otro programa para abrir el audio.';
+  return (
+    <section>
+      <h2>Programa predeterminado</h2>
+      <span className="note">{text}</span>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <button className="btn" onClick={async () => { const r = await api.registerDefaults(); setMsg(r.ok ? 'Se abrió Configuración de Windows: elige Surco en cada formato (o en «Establecer predeterminado»).' : r.error); refresh(); }}>
+          {registered ? 'Elegir en Windows…' : 'Registrar y elegir en Windows…'}
+        </button>
+        {(registered || st?.registered) && <button className="btn" onClick={async () => { const r = await api.unregisterDefaults(); setMsg(r.ok ? 'Registro quitado. Windows volverá a preguntar con qué abrir esos archivos.' : r.error); refresh(); }}>Quitar registro</button>}
+      </div>
+      <span className="note">Windows no deja que un programa se ponga predeterminado solo: Surco se registra para tu usuario y tú lo eliges. Al abrir archivos que no están en la biblioteca, se reproducen sin agregarlos.</span>
+      {msg && <span className="note" role="status">{msg}</span>}
+    </section>
   );
 }

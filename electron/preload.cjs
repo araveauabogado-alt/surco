@@ -54,6 +54,13 @@ contextBridge.exposeInMainWorld('surco', {
   exportPlaylist: (id) => ipcRenderer.invoke('playlists:export', id),
   importPlaylists: () => ipcRenderer.invoke('playlists:import'),
   onPlaylists: on('playlists:changed'),
+  onOpenFiles: on('files:open'),
+
+  // Programa predeterminado
+  defaultsStatus: () => ipcRenderer.invoke('defaults:status'),
+  registerDefaults: () => ipcRenderer.invoke('defaults:register'),
+  openDefaults: () => ipcRenderer.invoke('defaults:open'),
+  unregisterDefaults: () => ipcRenderer.invoke('defaults:unregister'),
   openMini: () => ipcRenderer.invoke('mini:open'),
   closeMini: () => ipcRenderer.invoke('mini:close'),
   pinMini: (v) => ipcRenderer.invoke('mini:pin', v),

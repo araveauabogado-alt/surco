@@ -38,6 +38,8 @@ export default function App({ api, boot }) {
   const [artistSel, setArtistSel] = useState(null);
   const [editFolder, setEditFolder] = useState(null); // carpeta elegida en Edición masiva
   const [playlists, setPlaylists] = useState(boot.playlists || []);
+  // Pistas abiertas desde el Explorador que no están en la biblioteca (solo se reproducen).
+  const [extTracks, setExtTracks] = useState(() => new Map((boot.openFiles?.tracks || []).map((t) => [t.id, t])));
 
   useEffect(() => {
     // Cambios puntuales: se aplican sobre la lista actual sin recibir la biblioteca entera.
@@ -61,7 +63,11 @@ export default function App({ api, boot }) {
     setSettings(await api.setSettings(patch));
   }, [api]);
 
-  const tracksById = useMemo(() => new Map(tracks.map((t) => [t.id, t])), [tracks]);
+  const tracksById = useMemo(() => {
+    const m = new Map(tracks.map((t) => [t.id, t]));
+    for (const [id, t] of extTracks) if (!m.has(id)) m.set(id, t);
+    return m;
+  }, [tracks, extTracks]);
   const player = usePlayer(tracksById, settings, saveSettings, (id) => api.addPlay(id), api);
 
   // Publica el estado para el reproductor mini y la bandeja.
@@ -115,6 +121,20 @@ export default function App({ api, boot }) {
     } else if (cmd.type === 'volume') player.setVolume(Math.max(0, Math.min(1, Number(cmd.value) || 0)));
   };
   useEffect(() => api.onCommand((cmd) => commandRef.current(cmd)), [api]);
+
+  // Abrir archivos desde el Explorador: se reproducen en una cola nueva.
+  const openFiles = useRef(null);
+  openFiles.current = ({ ids, tracks: ext }) => {
+    if (ext?.length) setExtTracks((prev) => new Map([...prev, ...ext.map((t) => [t.id, t])]));
+    // Se espera un ciclo para que tracksById ya incluya las pistas nuevas.
+    setTimeout(() => ids?.length && playerRef.current.playList(ids, 0), 0);
+  };
+  const playerRef = useRef(player);
+  playerRef.current = player;
+  useEffect(() => {
+    if (boot.openFiles?.ids?.length) setTimeout(() => openFiles.current({ ids: boot.openFiles.ids }), 300);
+    return api.onOpenFiles((res) => openFiles.current(res));
+  }, [api]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // La selección solo conserva pistas que siguen existiendo.
   useEffect(() => {
