@@ -3,12 +3,13 @@
   --chip: #1a1c20; --bar: #121316; --ph: #22252a; --text: #e8e8ea; --text2: #b4b7bd; --muted: #8a8d94; --faint: #6f737a;
   --accent: #9fe3c6; --accentText: #0e0f11; --selRow: #16211d; --warn: #f0b56a; --danger: #f08a8a;
   --mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
-  font-family: Inter, 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  /* Tipografía del ecosistema Surco (Morisawa, OFL): japonés completo y latín con tildes. */
+  font-family: 'BIZ UDPGothic', 'Segoe UI Variable', 'Segoe UI', 'Yu Gothic UI', system-ui, sans-serif;
   font-size: 14px;
 }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
-body { background: var(--bg); color: var(--text); overflow: hidden; -webkit-font-smoothing: antialiased; }
+body { background: var(--bg); color: var(--text); overflow: hidden; -webkit-font-smoothing: antialiased; line-height: 1.3; }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { opacity: 0.45; cursor: default; }
 input, select { font: inherit; color: var(--text); }

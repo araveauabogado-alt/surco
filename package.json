@@ -17,6 +17,7 @@
     "node-taglib-sharp": "^6.0.3"
   },
   "devDependencies": {
+    "@fontsource/biz-udpgothic": "^5.3.0",
     "@vitejs/plugin-react": "^5.0.0",
     "electron": "^39.0.0",
     "electron-builder": "^26.0.0",

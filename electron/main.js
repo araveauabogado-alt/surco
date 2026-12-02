@@ -498,7 +498,7 @@ function registerIpc() {
     session = { ...s, queue: s.queue.slice(0, 20000), savedAt: Date.now() };
     saveSessionSoon();
   });
-  ipcMain.on('log', (_e, level, msg) => log.write(level === 'error' ? 'error' : 'info', '[ventana]', String(msg).slice(0, 4000)));
+  ipcMain.on('log', (_e, level, msg) => log.write(level === 'error' ? 'error' : 'info', '[ventana]', String(msg).slice(0, 4000) + (String(msg).startsWith('Arranque:') ? ` · proceso ${Math.round(process.uptime() * 1000)} ms` : '')));
 
   ipcMain.handle('settings:set', async (_e, patch) => {
     const before = JSON.stringify(settings.data.folders);
@@ -1280,7 +1280,7 @@ app.whenReady().then(async () => {
   library = new Library(dataDir, { backupsDir });
   const src = await library.load();
   if (src === 'bak' || src === 'daily') log.warn(`La biblioteca se cargó desde la copia de respaldo (${src})`);
-  log.info(`Biblioteca en caché: ${library.tracks.size} pistas`);
+  log.info(`Biblioteca en caché: ${library.tracks.size} pistas (${Math.round(process.uptime() * 1000)} ms desde el inicio)`);
   thumbs = new Thumbs(path.join(dataDir, 'thumbs'), library);
   reindex();
   organizer = new Organizer(dataDir);
