@@ -1,5 +1,18 @@
 # Cambios de Surco
 
+## 0.8.0 — 2026-12-02
+- **Japonés (corrección importante):** Organizar, la página de artista, Duplicados y Completar datos ya no borran el texto en japonés al comparar. Antes las carpetas en japonés nunca «cumplían» el formato (Organizar proponía renombrarlas), artistas japoneses distintos podían mezclarse en una misma página y los títulos solo en japonés no se comparaban. Ahora se unifican ancho completo y medio ancho (ＡＢＣ = ABC, ｶﾀｶﾅ = カタカナ) sin romper el dakuten.
+- Artistas múltiples en japonés: se separan también por «；» y « ／ » (nunca por «・», «×» ni «、»).
+- Orden alfabético: kana en orden gojūon, ancho completo = medio ancho y números naturales. Se usan las etiquetas de orden si existen (ALBUMSORT, ARTISTSORT, ALBUMARTISTSORT, p. ej. lecturas en kana). La primera vez se vuelven a leer las etiquetas en segundo plano.
+- Búsqueda: encuentra sin importar tildes ni ancho completo.
+- **Cola y listas:** vista «Listas» con la cola actual (saltar, arrastrar para reordenar, quitar, vaciar lo que sigue) y listas guardadas (crear, renombrar, reordenar, eliminar, exportar e importar .m3u8 en UTF-8). «Agregar a…» en el álbum y en Edición masiva (a continuación, al final de la cola o a una lista). Las listas guardan la ruta de cada archivo, lista para emparejarse con Plex más adelante.
+- Mini (Tarjeta): botón de cola y listas, con pestañas Cola / Listas en lugar de la carátula; se mantienen la barra de tiempo y los controles.
+- Volumen con la rueda del mouse en la barra principal y en el mini (5 % por paso, 1 % con Shift).
+- Bandeja: al pasar a la bandeja o abrir el mini, Surco deja de ocupar un botón en la barra de tareas.
+- Programa predeterminado: Ajustes → «Programa predeterminado» registra Surco para tu usuario y abre Configuración de Windows para elegirlo. Los archivos abiertos desde el Explorador se reproducen al tiro; los que no están en la biblioteca no se agregan. Varios archivos elegidos juntos llegan en una sola cola.
+- Instalación más liviana: solo se incluyen los idiomas de Chromium en español e inglés (~44 MB menos). No afecta el japonés.
+- Logo provisional nuevo (con el círculo satélite) en el ícono, la ventana y la bandeja.
+
 ## 0.7.0 — 2026-12-01
 - Varios artistas con «&»: las etiquetas con más de un artista se muestran unidas según la norma («A & B», «A, B & C»); antes solo se veía el primero. Los álbumes sin «Artista del álbum» con 2 o 3 artistas se nombran así; con 4 o más siguen como «Varios artistas».
 - La primera vez se vuelven a leer las etiquetas de toda la biblioteca en segundo plano, sin vaciarla.
