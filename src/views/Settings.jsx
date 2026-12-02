@@ -14,6 +14,7 @@ function Toggle({ label, hint, on, set }) {
 }
 
 export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan, libInfo, trackCount }) {
+  const closeAction = settings.closeAction || (settings.closeToTray ? 'tray' : 'minimize');
   const [backupMsg, setBackupMsg] = useState(null);
   return (
     <div className="settings">
@@ -78,7 +79,13 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
 
       <section>
         <h2>Ventanas</h2>
-        <Toggle label="Al cerrar, seguir en la bandeja" hint="La música no se detiene al cerrar la ventana. Para salir del todo, usa «Salir» en el menú del ícono de la bandeja." on={settings.closeToTray} set={(v) => saveSettings({ closeToTray: v })} />
+        <div className="chips" style={{ alignItems: 'center' }}>
+          <span className="dim">Al cerrar la ventana:</span>
+          {[['minimize', 'Minimizar a la barra de tareas'], ['tray', 'Seguir en la bandeja'], ['quit', 'Salir']].map(([k, l]) => (
+            <button key={k} className={`chip ${closeAction === k ? 'on' : ''}`} onClick={() => saveSettings({ closeAction: k })}>{l}</button>
+          ))}
+        </div>
+        <span className="note">Al minimizar o pasar a la bandeja la música no se detiene. Para salir del todo, usa «Salir» en el menú del ícono de la bandeja.</span>
         <Toggle label="Reproductor mini siempre encima" hint="También se cambia con la chincheta del mini o con Ctrl+Alt+T." on={settings.miniPinned} set={(v) => api.pinMini(v)} />
       </section>
 

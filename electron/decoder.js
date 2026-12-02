@@ -50,6 +50,13 @@ export class DecodeStream {
     this.proc.stdout.on('data', (d) => this.take(d));
     // Se decide al cerrar el proceso (no al terminar stdout): recién ahí están completos
     // el código de salida y los mensajes de error.
+    // 'exit' llega cuando el proceso terminó (el archivo ya quedó libre), aunque stdout
+    // esté en pausa; 'close' puede tardar o no llegar si nadie vacía stdout.
+    this.proc.on('exit', () => {
+      this.exited = true;
+      this.exitWaiters?.forEach((r) => r());
+      this.exitWaiters = null;
+    });
     this.proc.on('close', (code) => {
       this.exited = true;
       this.exitWaiters?.forEach((r) => r());
@@ -110,6 +117,7 @@ export class DecodeStream {
     this.closed = true;
     try {
       this.proc?.kill();
+      this.proc?.stdout?.destroy(); // sin esto, con stdout en pausa 'close' nunca llega
     } catch {}
   }
 

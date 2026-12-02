@@ -80,6 +80,7 @@ export const DEFAULT_SETTINGS = {
   organizeMode: 'folders', // folders | pattern
   renameFiles: false,
   closeToTray: false,
+  closeAction: null, // 'minimize' | 'tray' | 'quit' (null: según closeToTray, o minimizar)
   miniPinned: false,
   miniLayout: 'card', // card | bar
   miniBounds: null,

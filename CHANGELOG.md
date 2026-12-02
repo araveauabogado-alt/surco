@@ -1,5 +1,12 @@
 # Cambios de Surco
 
+## 0.7.0 — 2026-12-01
+- Varios artistas con «&»: las etiquetas con más de un artista se muestran unidas según la norma («A & B», «A, B & C»); antes solo se veía el primero. Los álbumes sin «Artista del álbum» con 2 o 3 artistas se nombran así; con 4 o más siguen como «Varios artistas».
+- La primera vez se vuelven a leer las etiquetas de toda la biblioteca en segundo plano, sin vaciarla.
+- Organizar: una carpeta ya llamada «Varios artistas - Álbum» sigue contando como bien nombrada.
+- Botón cerrar: por omisión minimiza a la barra de tareas. En Ajustes → Ventanas se elige entre minimizar, seguir en la bandeja o salir.
+- Motor: al liberar archivos se espera de verdad a que ffmpeg termine (evita «archivo en uso» al editar o mover la pista que suena).
+
 ## 0.6.1 — 2026-12-01
 - Mini: la transición Tarjeta ↔ Barra se ancla a la esquina de pantalla más cercana (en la esquina inferior derecha quedan fijos los bordes derecho e inferior).
 - Mini: corregido el parpadeo del botón reproducir/pausa en modo barra.

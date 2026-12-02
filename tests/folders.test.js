@@ -63,7 +63,7 @@ test('carpetas «Artista del álbum - Álbum»: solo se renombra lo que no cumpl
   const dirs = moves.filter((x) => x.kind === 'dir').map((x) => path.relative(m, x.from) + ' → ' + path.relative(m, x.to)).sort();
   assert.deepEqual(dirs, [
     path.join('descargas', 'costa_int') + ' → ' + path.join('descargas', 'Los Faros del Sur - Costa interior'),
-    'exitos → Varios artistas - Éxitos 2020'
+    'exitos → Vera Molina & Club Atacama - Éxitos 2020'
   ]);
 
   const org = new Organizer(path.join(base, 'data'));
@@ -76,8 +76,8 @@ test('carpetas «Artista del álbum - Álbum»: solo se renombra lo que no cumpl
     'Ensamble Norte - Cartografía/CD2/01.flac',
     'Lumbre - Distancias/b.flac',
     'Tomás Ibar - Sal y cobre/Track01.mp3',
-    'Varios artistas - Éxitos 2020/1.flac',
-    'Varios artistas - Éxitos 2020/2.flac',
+    'Vera Molina & Club Atacama - Éxitos 2020/1.flac',
+    'Vera Molina & Club Atacama - Éxitos 2020/2.flac',
     'Vera Molina - Hora azul (2021)/1 - Primer aviso.flac',
     'descargas/Los Faros del Sur - Costa interior/01 track.flac',
     'descargas/Los Faros del Sur - Costa interior/02 track.flac',

@@ -249,7 +249,9 @@ export function albumFolderName(t) {
 export function folderMatches(dirName, t) {
   const want = looseKey(`${albumArtistOf(t)} - ${t.album}`);
   const have = looseKey(dirName.replace(/\s*[([][^)\]]*[)\]]\s*$/g, '').replace(/\s*[([][^)\]]*[)\]]\s*$/g, ''));
-  return want.length > 0 && have === want;
+  if (want.length > 0 && have === want) return true;
+  // Un álbum de varios artistas ya guardado como "Varios artistas - Álbum" también cumple.
+  return !!(t.inferredVA && !t.albumArtist && have === looseKey(`Varios artistas - ${t.album}`));
 }
 
 const fileName = (t) => sanitize(`${t.trackNo ? String(t.trackNo).padStart(2, '0') + ' ' : ''}${t.title || path.basename(t.path, path.extname(t.path))}`) + path.extname(t.path).toLowerCase();

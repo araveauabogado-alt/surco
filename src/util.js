@@ -1,7 +1,7 @@
 export const VARIOUS = 'Varios artistas';
 // Artista del álbum efectivo: la etiqueta, o "Varios artistas" si es compilación
 // (marcada o deducida porque la carpeta mezcla artistas en un mismo álbum).
-export const albumArtistOf = (t) => t.albumArtist || (t.compilation || t.inferredVA ? VARIOUS : t.artist) || '';
+export const albumArtistOf = (t) => t.albumArtist || (t.compilation ? VARIOUS : t.inferredVA ? t.inferredArtist || VARIOUS : t.artist) || '';
 
 export function albumKey(t) {
   return `${(albumArtistOf(t) || 'Desconocido').toLowerCase()}\u0000${(t.album || 'Sin álbum').toLowerCase()}`;

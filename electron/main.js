@@ -806,6 +806,12 @@ function animateMiniLayout(layout, ms = 240) {
   });
 }
 
+function closeAction() {
+  const a = settings.data.closeAction;
+  if (a === 'minimize' || a === 'tray' || a === 'quit') return a;
+  return settings.data.closeToTray ? 'tray' : 'minimize';
+}
+
 function loadRoute(w, hash) {
   if (isDev) return w.loadURL(`${process.env.SURCO_DEV_URL}#${hash}`);
   return w.loadFile(path.join(__dirname, '../dist/index.html'), { hash });
@@ -983,12 +989,19 @@ async function createWindow() {
     webPreferences: webPreferences()
   });
   win.setMenu(null);
-  // Opción "Al cerrar, seguir en la bandeja": la ventana se oculta y la música sigue.
+  // Botón cerrar: por omisión minimiza a la barra de tareas (la música sigue).
+  // Opciones: seguir en la bandeja (se oculta) o salir. Para salir siempre: «Salir» en la bandeja.
   win.on('close', (e) => {
-    if (settings.data.closeToTray && !quitting) {
-      e.preventDefault();
-      win.hide();
-    }
+    if (quitting) return;
+    const action = closeAction();
+    if (action === 'quit') return;
+    e.preventDefault();
+    if (action === 'tray') win.hide();
+    else win.minimize();
+  });
+  // Al apagar o cerrar sesión en Windows no se debe frenar el cierre.
+  win.on('session-end', () => {
+    quitting = true;
   });
   win.on('closed', () => {
     win = null;

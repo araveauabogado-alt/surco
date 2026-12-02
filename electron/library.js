@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import fss from 'node:fs';
 import path from 'node:path';
 import { readJsonSafe } from './store.js';
-import { scanFiles, readTrack, isAudio as _isAudio, albumKey as _albumKey, albumArtistOf as _albumArtistOf, VARIOUS as _VARIOUS, sha1 as _sha1, AUDIO_EXT as _AUDIO_EXT } from './reader.js';
+import { READ_VERSION, joinArtists, scanFiles, readTrack, isAudio as _isAudio, albumKey as _albumKey, albumArtistOf as _albumArtistOf, VARIOUS as _VARIOUS, sha1 as _sha1, AUDIO_EXT as _AUDIO_EXT } from './reader.js';
 
 export const isAudio = _isAudio;
 export const albumKey = _albumKey;
@@ -58,6 +58,7 @@ export class Library {
     this.covers = d.covers || {};
     this.coverRev = d.coverRev || {};
     this.coverColor = d.coverColor || {};
+    this.annotate();
     return source;
   }
 
@@ -135,7 +136,7 @@ export class Library {
   async scan(roots, onProgress = () => {}, runner = inProcessRunner) {
     const job = {
       roots,
-      known: [...this.tracks.values()].map((t) => [t.path, t.mtime, t.size, t.id, t.coverId]),
+      known: [...this.tracks.values()].map((t) => [t.path, t.rv === READ_VERSION ? t.mtime : -1, t.size, t.id, t.coverId]),
       prevIds: [...this.prevIds.entries()],
       covers: this.covers,
       coverRev: this.coverRev,
@@ -145,7 +146,16 @@ export class Library {
       onBatch: async ({ tracks, covers, coverRev }) => {
         Object.assign(this.covers, covers);
         Object.assign(this.coverRev, coverRev);
-        for (const t of tracks) this.tracks.set(t.path, t);
+        for (const t of tracks) {
+          // Hasta que termine el escaneo se conserva la deducción de "varios artistas"
+          // (evita que un álbum se parta un momento en la biblioteca).
+          const prev = this.tracks.get(t.path);
+          if (prev?.inferredVA && !t.albumArtist && !t.compilation) {
+            t.inferredVA = true;
+            if (prev.inferredArtist) t.inferredArtist = prev.inferredArtist;
+          }
+          this.tracks.set(t.path, t);
+        }
         // Guardado progresivo: como mucho cada pocos segundos, sin esperar al final.
         if (Date.now() - this.lastSave > SAVE_EVERY_MS) await this.save();
         else this.saveSoon();
@@ -214,19 +224,29 @@ export class Library {
   // cuyas pistas están en la misma carpeta, con el mismo álbum y distintos artistas.
   // Devuelve las pistas cuya marca cambió.
   annotate() {
-    const before = new Map([...this.tracks.values()].map((t) => [t.path, !!t.inferredVA]));
+    const sig = (t) => `${!!t.inferredVA}\u0000${t.inferredArtist || ''}`;
+    const before = new Map([...this.tracks.values()].map((t) => [t.path, sig(t)]));
     const groups = new Map();
     for (const t of this.tracks.values()) {
       t.inferredVA = false;
+      delete t.inferredArtist;
       if (t.albumArtist || t.compilation || !t.album) continue;
       const k = `${path.dirname(t.path).toLowerCase()}\u0000${t.album.toLowerCase()}`;
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(t);
     }
     for (const g of groups.values()) {
-      if (new Set(g.map((t) => (t.artist || '').toLowerCase())).size > 1) for (const t of g) t.inferredVA = true;
+      if (new Set(g.map((t) => (t.artist || '').toLowerCase())).size <= 1) continue;
+      // Hasta 3 artistas: se nombran ("A & B", "A, B & C"); más, "Varios artistas".
+      const ordered = [...g].sort((a, b) => (a.discNo || 1) - (b.discNo || 1) || (a.trackNo || 0) - (b.trackNo || 0));
+      const names = joinArtists(ordered.map((t) => t.artist));
+      const count = new Set(ordered.map((t) => (t.artist || '').trim().toLowerCase()).filter(Boolean)).size;
+      for (const t of g) {
+        t.inferredVA = true;
+        if (count <= 3) t.inferredArtist = names;
+      }
     }
-    return [...this.tracks.values()].filter((t) => before.get(t.path) !== !!t.inferredVA);
+    return [...this.tracks.values()].filter((t) => before.get(t.path) !== sig(t));
   }
 
   snapshot() {

@@ -17,7 +17,34 @@ export const newId = () => crypto.randomBytes(10).toString('hex');
 export const isAudio = (p) => AUDIO_EXT.has(path.extname(p).toLowerCase());
 
 export const VARIOUS = 'Varios artistas';
-export const albumArtistOf = (t) => t.albumArtist || (t.compilation || t.inferredVA ? VARIOUS : t.artist) || '';
+// Versión de lectura: las pistas leídas con una versión anterior se vuelven a leer
+// en el próximo escaneo (sin vaciar la biblioteca mientras tanto).
+export const READ_VERSION = 2;
+
+// Une artistas según la norma: "A", "A & B", "A, B & C".
+export function joinArtists(list) {
+  const seen = new Set();
+  const names = [];
+  for (const n of list) {
+    const v = String(n || '').trim();
+    if (v && !seen.has(v.toLowerCase())) {
+      seen.add(v.toLowerCase());
+      names.push(v);
+    }
+  }
+  if (names.length <= 2) return names.join(' & ');
+  return `${names.slice(0, -1).join(', ')} & ${names.at(-1)}`;
+}
+
+// Separa valores múltiples guardados en un solo texto ("A; B", "A / B").
+// No se separa por "/" sin espacios (AC/DC) ni por "&" o "," (nombres de grupos).
+export const splitArtists = (s) => String(s || '').split(/\s*;\s*|\s+\/\s+|\u0000/).map((x) => x.trim()).filter(Boolean);
+
+const artistsOf = (single, plural) => joinArtists((plural?.length ? plural : [single]).flatMap(splitArtists));
+
+// Artista del álbum efectivo: la etiqueta; si es compilación, "Varios artistas"; si se
+// dedujo que el álbum tiene varios artistas, sus nombres unidos (hasta 3) o "Varios artistas".
+export const albumArtistOf = (t) => t.albumArtist || (t.compilation ? VARIOUS : t.inferredVA ? t.inferredArtist || VARIOUS : t.artist) || '';
 export function albumKey(t) {
   return `${(albumArtistOf(t) || 'Desconocido').toLowerCase()}\u0000${(t.album || 'Sin álbum').toLowerCase()}`;
 }
@@ -86,8 +113,9 @@ export async function readTrack(file, stat, prevId, ctx) {
     size: stat.size,
     mtime: stat.mtimeMs,
     title: c.title || path.basename(file, path.extname(file)),
-    artist: c.artist || first(c.artists) || '',
-    albumArtist: c.albumartist || '',
+    artist: artistsOf(c.artist, c.artists),
+    albumArtist: artistsOf(c.albumartist, c.albumartists),
+    rv: READ_VERSION,
     album: c.album || '',
     year: c.year || null,
     genre: first(c.genre) || '',
