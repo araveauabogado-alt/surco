@@ -19,6 +19,7 @@ import { Plays } from './plays.js';
 import { Playlists, pathKey, readM3u, toM3u8 } from './playlists.js';
 import { audioArgs, register as registerDefaults, status as defaultsStatus, unregister as unregisterDefaults } from './defaults.js';
 import { readTrack, sha1 } from './reader.js';
+import { startUpdater } from './updater.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = !!process.env.SURCO_DEV_URL;
@@ -40,6 +41,7 @@ let tray = null;
 let plays;
 let playlists;
 let lastQueue = null;
+let updater = null;
 // Sesión de reproducción (cola, posición): se guarda seguido para retomar al abrir,
 // también después de un cierre inesperado.
 let session = null;
@@ -462,6 +464,7 @@ function registerIpc() {
     playlists: playlistSummary(),
     session: e.sender === win?.webContents ? session : null,
     version: app.getVersion(),
+    update: updater ? { ...updater.state } : null,
     versions: { electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node },
     libInfo: { loadSource: library.loadSource, savedAt: library.lastSave ? new Date(library.lastSave).toISOString() : null, dataDir: app.getPath('userData') }
   }));
@@ -493,6 +496,9 @@ function registerIpc() {
     return { ok: true, errors, chars: text.length };
   });
 
+  ipcMain.handle('update:check', () => updater?.check());
+  ipcMain.handle('update:install', () => updater?.install());
+
   ipcMain.on('session:save', (_e, s) => {
     if (!s || !Array.isArray(s.queue)) return;
     session = { ...s, queue: s.queue.slice(0, 20000), savedAt: Date.now() };
@@ -503,6 +509,7 @@ function registerIpc() {
   ipcMain.handle('settings:set', async (_e, patch) => {
     const before = JSON.stringify(settings.data.folders);
     const data = await settings.update(patch);
+    if ('autoUpdate' in patch) updater?.setEnabled(patch.autoUpdate !== false);
     broadcast('settings:changed', data);
     if (JSON.stringify(data.folders) !== before) {
       startWatcher();
@@ -1302,6 +1309,7 @@ app.whenReady().then(async () => {
   if (app.isPackaged && settings.data.defaultRegistered) registerDefaults(process.execPath).catch((e) => log.warn('re-registro', e));
   await createWindow();
   await createTray();
+  updater = startUpdater({ app, log, send: broadcast, enabled: settings.data.autoUpdate !== false });
   // Atajos globales: Ctrl+Alt+M alterna mini/completo; Ctrl+Alt+T fija el mini encima.
   globalShortcut.register('CommandOrControl+Alt+M', () => (miniWin ? closeMini() : openMini()));
   globalShortcut.register('CommandOrControl+Alt+T', async () => {

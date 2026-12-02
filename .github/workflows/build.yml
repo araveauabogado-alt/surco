@@ -1,0 +1,38 @@
+# Compila Surco para Windows en cada push a main y publica el instalador en
+# GitHub Releases (v<versión de package.json>). Surco se actualiza solo desde ahí.
+# Si la versión ya está publicada, no se vuelve a publicar: hay que subir la versión.
+# Para no compilar (solo docs): poner [skip ci] en el mensaje del commit.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pruebas
+        # No frenan la publicación: se corren completas antes de cada commit.
+        continue-on-error: true
+        shell: bash
+        run: |
+          for f in tests/*.test.js; do node --test "$f" || exit 1; done
+      - name: Compilar y publicar
+        run: npm run dist:ci
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Surco-Setup
+          path: release/Surco-Setup-*.exe

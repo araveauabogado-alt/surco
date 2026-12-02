@@ -44,6 +44,9 @@ contextBridge.exposeInMainWorld('surco', {
   publishQueue: (q) => ipcRenderer.send('player:queue', q),
   saveSession: (s) => ipcRenderer.send('session:save', s),
   copyReport: () => ipcRenderer.invoke('report:copy'),
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
+  onUpdate: on('update:state'),
   openExternal: (url) => ipcRenderer.invoke('open:external', url),
   onQueue: on('player:queue'),
 

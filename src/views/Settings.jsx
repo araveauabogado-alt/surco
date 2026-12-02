@@ -14,7 +14,7 @@ function Toggle({ label, hint, on, set }) {
   );
 }
 
-export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan, libInfo, trackCount, about, showHelp }) {
+export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan, libInfo, trackCount, about, showHelp, update }) {
   const closeAction = settings.closeAction || (settings.closeToTray ? 'tray' : 'minimize');
   const [backupMsg, setBackupMsg] = useState(null);
   return (
@@ -123,7 +123,14 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
             <div className="dim" style={{ fontSize: 13, marginTop: 4 }}>Reproductor y organizador de música hecho a medida. Parte del ecosistema Surco (Windows, Surco TV y Surco móvil).</div>
           </div>
         </div>
+        <Toggle label="Actualizar automáticamente" hint="Revisa GitHub al abrir y cada 6 horas, descarga en segundo plano e instala al cerrar Surco." on={settings.autoUpdate !== false} set={(v) => saveSettings({ autoUpdate: v })} />
+        <span className="note" role="status">{updateText(update)}</span>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          {update?.status === 'ready' ? (
+            <button className="btn primary" onClick={() => api.installUpdate()}>Reiniciar e instalar {update.version}</button>
+          ) : (
+            <button className="btn" onClick={() => api.checkUpdate()} disabled={update?.status === 'dev' || update?.status === 'checking' || update?.status === 'downloading'}>Buscar actualizaciones</button>
+          )}
           <button className="btn" onClick={showHelp}>Atajos de teclado (F1)</button>
           <button className="btn" onClick={() => api.openExternal?.('https://github.com/araveauabogado-alt/surco/blob/main/CHANGELOG.md')}>Novedades de cada versión</button>
         </div>
@@ -159,4 +166,15 @@ function DefaultApp({ api, registered }) {
       {msg && <span className="note" role="status">{msg}</span>}
     </section>
   );
+}
+
+function updateText(u) {
+  if (!u || u.status === 'idle') return 'Las actualizaciones se revisan unos segundos después de abrir.';
+  if (u.status === 'dev') return 'Versión de desarrollo: sin actualizaciones automáticas.';
+  if (u.status === 'checking') return 'Buscando actualizaciones…';
+  if (u.status === 'current') return `Estás en la última versión${u.checkedAt ? ` (revisado ${new Date(u.checkedAt).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })})` : ''}.`;
+  if (u.status === 'downloading') return `Descargando Surco ${u.version || ''}… ${u.progress || 0} %`;
+  if (u.status === 'ready') return `Surco ${u.version} está descargada y se instalará al cerrar.`;
+  if (u.status === 'error') return `No se pudo revisar: ${u.error}`;
+  return '';
 }

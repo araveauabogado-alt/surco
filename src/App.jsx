@@ -39,6 +39,8 @@ export default function App({ api, boot }) {
   const [artistSel, setArtistSel] = useState(null);
   const [editFolder, setEditFolder] = useState(null); // carpeta elegida en Edición masiva
   const [playlists, setPlaylists] = useState(boot.playlists || []);
+  const [update, setUpdate] = useState(boot.update);
+  useEffect(() => api.onUpdate?.(setUpdate), [api]);
   // Pistas abiertas desde el Explorador que no están en la biblioteca (solo se reproducen).
   const [extTracks, setExtTracks] = useState(() => new Map((boot.openFiles?.tracks || []).map((t) => [t.id, t])));
 
@@ -279,6 +281,12 @@ export default function App({ api, boot }) {
         )}
 
         {help && <ShortcutHelp close={() => setHelp(false)} />}
+        {update?.status === 'ready' && (
+          <div className="updbar" role="status">
+            <span>Surco {update.version} está lista. Se instala sola al cerrar Surco.</span>
+            <button className="btn small solid" onClick={() => api.installUpdate()}>Reiniciar ahora</button>
+          </div>
+        )}
         <ErrorBoundary resetKey={view}>
         {empty && view !== 'settings' && (
           <div className="empty">
@@ -323,7 +331,7 @@ export default function App({ api, boot }) {
         {!empty && view === 'organize' && (
           <Organize api={api} settings={settings} saveSettings={saveSettings} selectionIds={[...selection]} beforeMove={() => player.release()} libVersion={tracks} />
         )}
-        {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} libInfo={boot.libInfo} trackCount={tracks.length} about={{ version: boot.version, versions: boot.versions }} showHelp={() => setHelp(true)} />}
+        {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} libInfo={boot.libInfo} trackCount={tracks.length} about={{ version: boot.version, versions: boot.versions }} showHelp={() => setHelp(true)} update={update} />}
         </ErrorBoundary>
       </main>
       <PlayerBar p={player} onOpenAlbum={(t) => openAlbum(albumKey(t))} onMini={() => api.openMini()} onEq={() => setEqOpen((o) => !o)} eqOn={!!settings.eq?.on} eqOpen={eqOpen} />

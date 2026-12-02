@@ -10,9 +10,11 @@
     "build": "vite build",
     "start": "vite build && electron .",
     "dist": "vite build && electron-builder --win",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "dist:ci": "vite build && electron-builder --win nsis --x64 --publish always"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "music-metadata": "^11.0.0",
     "node-taglib-sharp": "^6.0.3"
   },
@@ -50,14 +52,28 @@
       "target": [
         "nsis"
       ],
-      "icon": "build/icon.ico"
+      "icon": "build/icon.ico",
+      "artifactName": "Surco-Setup-${version}.${ext}"
     },
     "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "shortcutName": "Surco",
+      "uninstallDisplayName": "Surco",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
     },
     "asarUnpack": [
       "node_modules/@ffmpeg-installer/**"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "araveauabogado-alt",
+        "repo": "surco",
+        "releaseType": "release"
+      }
     ]
   },
   "optionalDependencies": {
