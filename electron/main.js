@@ -825,6 +825,7 @@ function iconPath() {
 
 function showMain() {
   if (!win) return;
+  win.setSkipTaskbar(false);
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -880,6 +881,7 @@ function openMini() {
     miniWin = null;
     showMain();
   });
+  win?.setSkipTaskbar(true);
   win?.hide();
 }
 
@@ -996,8 +998,11 @@ async function createWindow() {
     const action = closeAction();
     if (action === 'quit') return;
     e.preventDefault();
-    if (action === 'tray') win.hide();
-    else win.minimize();
+    if (action === 'tray') {
+      // Solo queda el ícono de la bandeja: sin botón en la barra de tareas.
+      win.setSkipTaskbar(true);
+      win.hide();
+    } else win.minimize();
   });
   // Al apagar o cerrar sesión en Windows no se debe frenar el cierre.
   win.on('session-end', () => {

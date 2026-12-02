@@ -261,3 +261,16 @@ select.textinput { padding: 0 8px; }
 @keyframes miniIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes miniInCover { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
 .mini img { -webkit-user-drag: none; }
+
+/* Volumen con la rueda */
+.volwheel { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; transition: box-shadow 0.15s; }
+.volwheel.active { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.voltrack { position: relative; display: flex; align-items: center; }
+.voltip { position: absolute; bottom: calc(100% + 10px); transform: translateX(-50%); background: var(--bg, #0e0f11); border: 1px solid var(--line, #2a2e35); border-radius: 6px; padding: 3px 7px; font-family: var(--mono); font-size: 11.5px; white-space: nowrap; pointer-events: none; color: var(--text, #e8e8ea); }
+.mini-vol { position: absolute; inset: 0; background: rgba(14, 15, 17, 0.5); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #f0f2f4; pointer-events: none; animation: miniVolIn 0.12s ease-out; }
+.mini-vol .bar { width: 60%; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
+.mini-vol .bar > i { display: block; height: 100%; background: #f0f2f4; }
+.mini-vol b { font-family: var(--mono); font-weight: 400; font-size: 13px; }
+.mini-bar .mini-vol b { font-size: 11px; }
+.mini-cover { position: relative; }
+@keyframes miniVolIn { from { opacity: 0; } to { opacity: 1; } }

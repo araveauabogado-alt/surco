@@ -149,3 +149,13 @@ export function folderList(tracks, roots = []) {
   }
   return [...out.values()].sort((a, b) => a.path.localeCompare(b.path, 'es', { numeric: true }));
 }
+
+// Rueda del mouse sobre el volumen: 5 % por paso, 1 % con Shift. Con Shift, Windows
+// envía el giro como desplazamiento horizontal (deltaX).
+export function wheelVolume(e, volume) {
+  const d = e.deltaY || e.deltaX;
+  if (!d) return volume;
+  const step = e.shiftKey ? 0.01 : 0.05;
+  const v = Math.round((volume + (d < 0 ? step : -step)) * 100) / 100;
+  return Math.max(0, Math.min(1, v));
+}
