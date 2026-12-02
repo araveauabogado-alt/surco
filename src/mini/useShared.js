@@ -6,14 +6,17 @@ export function useShared(api, boot) {
   const [state, setState] = useState(boot.state);
   const [settings, setSettings] = useState(boot.settings);
   const [accent, setAccent] = useState(boot.accent);
+  const [queue, setQueue] = useState(boot.queue || null);
+  const [playlists, setPlaylists] = useState(boot.playlists || []);
   useEffect(() => {
     const offs = [api.onState(setState), api.onSettings(setSettings), api.onAccent(setAccent)];
+    if (api.onQueue) offs.push(api.onQueue(setQueue), api.onPlaylists(setPlaylists));
     return () => offs.forEach((o) => o());
   }, [api]);
   useEffect(() => {
     applyTheme(settings.theme, accent);
   }, [settings.theme, accent]);
-  return { state, settings };
+  return { state, settings, queue, playlists };
 }
 
 // Color promedio de la carátula, oscurecido, para teñir el fondo del mini.

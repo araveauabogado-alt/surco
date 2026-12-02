@@ -13,12 +13,13 @@ import Settings from './views/Settings.jsx';
 import Duplicates from './views/Duplicates.jsx';
 import Artist from './views/Artist.jsx';
 import Autofill from './views/Autofill.jsx';
+import Playlists from './views/Playlists.jsx';
 import { usePlayer } from './player.js';
 import { applyTheme } from './theme.js';
 import { albumKey, commonFolder, groupAlbums, inFolder, isIncomplete, matches } from './util.js';
 import { Search } from './icons.jsx';
 
-const TITLES = { albums: 'Álbumes', artists: 'Artistas', tracks: 'Edición masiva', organize: 'Organizar archivos', dupes: 'Duplicados', autofill: 'Completar datos', settings: 'Ajustes' };
+const TITLES = { playlists: 'Listas', albums: 'Álbumes', artists: 'Artistas', tracks: 'Edición masiva', organize: 'Organizar archivos', dupes: 'Duplicados', autofill: 'Completar datos', settings: 'Ajustes' };
 
 export default function App({ api, boot }) {
   const [tracks, setTracks] = useState(boot.tracks);
@@ -36,6 +37,7 @@ export default function App({ api, boot }) {
   const eqSaveTimer = useRef(null);
   const [artistSel, setArtistSel] = useState(null);
   const [editFolder, setEditFolder] = useState(null); // carpeta elegida en Edición masiva
+  const [playlists, setPlaylists] = useState(boot.playlists || []);
 
   useEffect(() => {
     // Cambios puntuales: se aplican sobre la lista actual sin recibir la biblioteca entera.
@@ -46,7 +48,7 @@ export default function App({ api, boot }) {
         for (const t of upserts) map.set(t.id, t);
         return [...map.values()];
       });
-    const offs = [api.onLibrary(setTracks), api.onLibraryDelta(onDelta), api.onCoverMeta(setCoverMeta), api.onScan(setScan), api.onAccent(setAccent), api.onPlays(setPlays), api.onSettings(setSettings)];
+    const offs = [api.onLibrary(setTracks), api.onLibraryDelta(onDelta), api.onCoverMeta(setCoverMeta), api.onScan(setScan), api.onAccent(setAccent), api.onPlays(setPlays), api.onSettings(setSettings), api.onPlaylists(setPlaylists)];
     return () => offs.forEach((off) => off());
   }, [api]);
 
@@ -72,10 +74,21 @@ export default function App({ api, boot }) {
       playing: player.playing,
       time: player.time,
       duration: player.duration,
+      volume: player.volume,
       next: next ? tracksById.get(next)?.title : null
     });
   };
-  useEffect(() => publish.current(), [player.current, player.playing, player.duration]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => publish.current(), [player.current, player.playing, player.duration, player.volume]); // eslint-disable-line react-hooks/exhaustive-deps
+  // La cola se publica aparte y solo cuando cambia (hasta 200 pistas después de la actual).
+  useEffect(() => {
+    const start = Math.max(0, player.index);
+    const items = player.queue.slice(start, start + 201).map((id) => {
+      const t = tracksById.get(id);
+      return t ? { id, title: t.title, artist: t.artist, coverId: t.coverId, coverRev: coverMeta[t.coverId]?.rev || 0, duration: t.duration } : { id, title: '(no disponible)', artist: '', duration: 0 };
+    });
+    api.publishQueue({ offset: start, current: player.index, total: player.queue.length, items });
+  }, [player.queue, player.index, tracksById, coverMeta, api]);
+
   useEffect(() => {
     if (!player.playing) return;
     const iv = setInterval(() => publish.current(), 500);
@@ -84,11 +97,22 @@ export default function App({ api, boot }) {
 
   // Órdenes que llegan desde el mini, la bandeja o el menú del ícono.
   const commandRef = useRef(null);
+  const playlistsRef = useRef(playlists);
+  playlistsRef.current = playlists;
   commandRef.current = (cmd) => {
     if (cmd.type === 'toggle') player.toggle();
     else if (cmd.type === 'next') player.step(1);
     else if (cmd.type === 'prev') player.step(-1);
     else if (cmd.type === 'seek') player.seek(cmd.value);
+    else if (cmd.type === 'jump') player.jumpTo(cmd.index);
+    else if (cmd.type === 'move') player.moveItem(cmd.from, cmd.to);
+    else if (cmd.type === 'remove') player.removeAt(cmd.index);
+    else if (cmd.type === 'clearUpcoming') player.clearUpcoming();
+    else if (cmd.type === 'saveQueue' && player.queue.length) api.createPlaylist(cmd.name, player.queue);
+    else if (cmd.type === 'playPlaylist') {
+      const l = playlistsRef.current.find((x) => x.id === cmd.id);
+      if (l?.ids.length) player.playList(l.ids.filter((id) => tracksById.has(id)), 0);
+    } else if (cmd.type === 'volume') player.setVolume(Math.max(0, Math.min(1, Number(cmd.value) || 0)));
   };
   useEffect(() => api.onCommand((cmd) => commandRef.current(cmd)), [api]);
 
@@ -194,6 +218,8 @@ export default function App({ api, boot }) {
             editTracks={editTracks}
             editFolder={(ts) => pickFolder(commonFolder(ts))}
             showInFolder={api.showInFolder}
+            api={api}
+            playlists={playlists}
           />
         )}
         {!empty && view === 'artists' && <Artists albums={albums} pick={(name) => { setArtistSel(name); setView('artist'); }} />}
@@ -209,10 +235,11 @@ export default function App({ api, boot }) {
             writeTags={(items) => saveTags(items, undefined)}
           />
         )}
+        {!empty && view === 'playlists' && <Playlists api={api} player={player} playlists={playlists} tracksById={tracksById} coverMeta={coverMeta} />}
         {!empty && view === 'dupes' && <Duplicates api={api} tracksById={tracksById} player={player} />}
         {!empty && view === 'autofill' && <Autofill api={api} />}
         {!empty && view === 'tracks' && (
-          <Tracks tracks={filtered} selection={selection} setSelection={setSelection} onSave={saveTags} pickImage={api.pickImage} play={player.playList} roots={settings.folders} folder={editFolder} pickFolder={pickFolder} />
+          <Tracks tracks={filtered} selection={selection} setSelection={setSelection} onSave={saveTags} pickImage={api.pickImage} play={player.playList} roots={settings.folders} addMenu={{ api, player, playlists }} folder={editFolder} pickFolder={pickFolder} />
         )}
         {!empty && view === 'organize' && (
           <Organize api={api} settings={settings} saveSettings={saveSettings} selectionIds={[...selection]} beforeMove={() => player.release()} libVersion={tracks} />

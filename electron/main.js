@@ -16,6 +16,7 @@ import { Transcoder, needsTranscode } from './transcode.js';
 import { FingerprintCache } from './fingerprint.js';
 import { byAudio, byHash, byTags, quality } from './duplicates.js';
 import { Plays } from './plays.js';
+import { Playlists, pathKey, readM3u, toM3u8 } from './playlists.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = !!process.env.SURCO_DEV_URL;
@@ -35,6 +36,8 @@ let miniWin = null;
 let trayWin = null;
 let tray = null;
 let plays;
+let playlists;
+let lastQueue = null;
 let fpCache;
 let dupesJob = null;
 let lastState = null;
@@ -145,6 +148,17 @@ function reindex() {
   byId = new Map(library.snapshot().map((t) => [t.id, t.path]));
 }
 
+// Listas guardadas: resumen con ids vigentes (se reparan por ruta si el id se perdió).
+function playlistSummary() {
+  const byPath = new Map();
+  for (const [id, p] of byId) byPath.set(pathKey(p), id);
+  return playlists.summary(byId, byPath);
+}
+function pushPlaylists() {
+  broadcast('playlists:changed', playlistSummary());
+}
+const itemsOf = (ids) => (ids || []).map((id) => ({ id, path: byId.get(id) || null }));
+
 // Biblioteca completa: solo al terminar un escaneo con cambios.
 function pushLibrary() {
   reindex();
@@ -155,7 +169,12 @@ function pushLibrary() {
 // Cambios puntuales (editar, mover, borrar): se envía solo lo que cambió.
 function pushDelta({ upserts = [], removes = [] }) {
   for (const id of removes) byId.delete(id);
-  for (const t of upserts) byId.set(t.id, t.path);
+  let moved = false;
+  for (const t of upserts) {
+    if (byId.get(t.id) !== t.path) moved = true;
+    byId.set(t.id, t.path);
+  }
+  if (moved && playlists) playlists.updatePaths(byId).catch(() => {});
   // Una pista movida conserva su id pero cambia de ruta: se limpia la ruta vieja.
   if (upserts.length || removes.length) send('library:delta', { upserts, removes });
   send('covers:meta', library.coverMeta());
@@ -366,6 +385,8 @@ function registerIpc() {
     platform: process.platform,
     plays: plays.data,
     state: lastState,
+    queue: lastQueue,
+    playlists: playlistSummary(),
     libInfo: { loadSource: library.loadSource, savedAt: library.lastSave ? new Date(library.lastSave).toISOString() : null, dataDir: app.getPath('userData') }
   }));
   ipcMain.on('engine:connect', (e) => connectEngine(e.sender));
@@ -468,6 +489,71 @@ function registerIpc() {
     for (const w of [miniWin, trayWin]) if (w && !w.isDestroyed()) w.webContents.send('player:state', state);
     if (!prev || prev.track?.id !== state.track?.id || prev.playing !== state.playing) updateTray();
   });
+  // Cola (solo al cambiar): la ventana principal la publica y el mini la muestra.
+  ipcMain.on('player:queue', (_e, q) => {
+    lastQueue = q;
+    if (miniWin && !miniWin.isDestroyed()) miniWin.webContents.send('player:queue', q);
+  });
+
+  // --- Listas guardadas
+  ipcMain.handle('playlists:list', () => playlistSummary());
+  ipcMain.handle('playlists:create', async (_e, { name, ids }) => {
+    const l = await playlists.create(name, itemsOf(ids));
+    pushPlaylists();
+    return l.id;
+  });
+  ipcMain.handle('playlists:rename', async (_e, { id, name }) => {
+    await playlists.rename(id, name);
+    pushPlaylists();
+  });
+  ipcMain.handle('playlists:delete', async (_e, id) => {
+    await playlists.remove(id);
+    pushPlaylists();
+  });
+  ipcMain.handle('playlists:add', async (_e, { id, ids }) => {
+    await playlists.add(id, itemsOf(ids));
+    pushPlaylists();
+  });
+  ipcMain.handle('playlists:set', async (_e, { id, ids }) => {
+    await playlists.setItems(id, itemsOf(ids));
+    pushPlaylists();
+  });
+  ipcMain.handle('playlists:export', async (_e, id) => {
+    const l = playlists.get(id);
+    if (!l) return { ok: false };
+    const res = await dialog.showSaveDialog(win, {
+      title: 'Exportar lista',
+      defaultPath: path.join(app.getPath('music'), `${l.name.replace(/[<>:"/\\|?*]/g, '_')}.m3u8`),
+      filters: [{ name: 'Lista M3U8', extensions: ['m3u8'] }]
+    });
+    if (res.canceled || !res.filePath) return { ok: false };
+    const meta = new Map(library.snapshot().map((t) => [t.id, t]));
+    const sum = playlistSummary().find((x) => x.id === id);
+    const entries = sum.ids.map((tid) => meta.get(tid)).filter(Boolean);
+    await fs.promises.writeFile(res.filePath, toM3u8(l.name, entries), 'utf8');
+    return { ok: true, file: res.filePath, count: entries.length };
+  });
+  ipcMain.handle('playlists:import', async () => {
+    const res = await dialog.showOpenDialog(win, { title: 'Importar lista', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Listas', extensions: ['m3u8', 'm3u'] }] });
+    if (res.canceled) return { ok: false };
+    const byPath = new Map();
+    for (const [id, p] of byId) byPath.set(pathKey(p), id);
+    let found = 0, missing = 0;
+    for (const file of res.filePaths) {
+      const { name, paths } = await readM3u(file);
+      const items = [];
+      for (const p of paths) {
+        const id = byPath.get(pathKey(p));
+        if (id) found++;
+        else missing++;
+        items.push({ id: id || null, path: p });
+      }
+      await playlists.create(name, items);
+    }
+    pushPlaylists();
+    return { ok: true, lists: res.filePaths.length, found, missing };
+  });
+
   ipcMain.on('player:command', (_e, cmd) => {
     if (cmd?.type === 'show') return showMain();
     if (cmd?.type === 'mini') return openMini();
@@ -688,7 +774,7 @@ function registerIpc() {
     plays.saveNow();
     const dataDir = app.getPath('userData');
     const read = async (f) => (await readJsonSafe(path.join(dataDir, f), null)).data;
-    await writeJson(res.filePath, { app: 'surco', backupVersion: 1, exportedAt: new Date().toISOString(), settings: settings.data, library: await read('library.json'), plays: plays.data });
+    await writeJson(res.filePath, { app: 'surco', backupVersion: 1, exportedAt: new Date().toISOString(), settings: settings.data, library: await read('library.json'), plays: plays.data, playlists: { version: 1, lists: playlists.lists } });
     return { ok: true, file: res.filePath, tracks: library.tracks.size };
   });
 
@@ -707,6 +793,7 @@ function registerIpc() {
     await writeJson(path.join(dataDir, 'settings.json'), data.settings || {});
     await writeJson(path.join(dataDir, 'library.json'), data.library);
     await writeJson(path.join(dataDir, 'plays.json'), data.plays || {});
+    if (data.playlists?.lists) await writeJson(path.join(dataDir, 'playlists.json'), data.playlists);
     log.info('Respaldo importado desde', res.filePaths[0]);
     quitting = true;
     app.relaunch();
@@ -1049,7 +1136,8 @@ app.whenReady().then(async () => {
   organizer = new Organizer(dataDir);
   plays = new Plays(path.join(dataDir, 'plays.json'));
   await plays.load();
-  dailyBackup(['library.json', 'plays.json', 'settings.json'].map((f) => path.join(dataDir, f)), backupsDir).catch((e) => log.warn('respaldo diario', e));
+  playlists = await new Playlists(path.join(dataDir, 'playlists.json')).load();
+  dailyBackup(['library.json', 'plays.json', 'settings.json', 'playlists.json'].map((f) => path.join(dataDir, f)), backupsDir).catch((e) => log.warn('respaldo diario', e));
   fpCache = new FingerprintCache(path.join(dataDir, 'fingerprints'));
   mb = new MusicBrainz({ fetchImpl: (url, opts) => net.fetch(url, opts), cacheFile: path.join(dataDir, 'musicbrainz-cache.json') });
   transcoder = new Transcoder(path.join(app.getPath('temp'), 'surco-transcode'));
@@ -1078,7 +1166,9 @@ app.whenReady().then(async () => {
     win.webContents.on('console-message', (e) => log.info('[consola]', e.message || ''));
     for (const [i, js] of (process.env.SURCO_SNAPSHOT_STEPS || '').split('|||').filter(Boolean).entries()) {
       await new Promise((r) => setTimeout(r, 1200));
-      await win.webContents.executeJavaScript(js).catch((e) => console.error('paso', i, e));
+      // Un paso que empieza con «mini:» se ejecuta en la ventana mini.
+      const target = js.startsWith('mini:') && miniWin ? miniWin : win;
+      await target.webContents.executeJavaScript(js.replace(/^mini:/, '')).catch((e) => console.error('paso', i, e));
     }
     await new Promise((r) => setTimeout(r, 1500));
     const which = process.env.SURCO_SNAPSHOT_WINDOW;

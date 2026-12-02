@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import EditPanel from './EditPanel.jsx';
 import { Folder } from '../icons.jsx';
+import AddMenu from '../components/AddMenu.jsx';
 import { VARIOUS, baseName, folderList, inFolder, isIncomplete, nf, compareText } from '../util.js';
 
 const ROW = 36;
@@ -63,7 +64,7 @@ function FolderPicker({ tracks, roots, onPick }) {
   );
 }
 
-export default function Tracks({ tracks: allTracks, selection, setSelection, onSave, pickImage, play, roots, folder, pickFolder }) {
+export default function Tracks({ tracks: allTracks, selection, setSelection, onSave, pickImage, play, roots, folder, pickFolder, addMenu }) {
   // Con una carpeta elegida, todo (filtros, conteos y lista) se limita a sus pistas.
   const tracks = useMemo(() => (folder ? allTracks.filter((t) => inFolder(t, folder)) : allTracks), [allTracks, folder]);
   const [filter, setFilter] = useState('all'); // all | incomplete | va
@@ -146,6 +147,7 @@ export default function Tracks({ tracks: allTracks, selection, setSelection, onS
             </button>
           )}
           <FolderPicker tracks={allTracks} roots={roots} onPick={pickFolder} />
+          {addMenu && selected.length > 0 && <AddMenu small ids={selected.map((t) => t.id)} {...addMenu} label={`Agregar ${nf.format(selected.length)} a…`} />}
           <span className="dim" style={{ marginLeft: 'auto' }}>Clic, Ctrl+clic y Mayús+clic para seleccionar · doble clic reproduce</span>
         </div>
         {folder && (

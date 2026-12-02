@@ -4,6 +4,7 @@ import { fmtBytes, nf } from '../util.js';
 const NAV = [
   ['albums', 'Álbumes'],
   ['artists', 'Artistas'],
+  ['playlists', 'Listas'],
   ['tracks', 'Edición masiva'],
   ['autofill', 'Completar datos'],
   ['organize', 'Organizar archivos'],

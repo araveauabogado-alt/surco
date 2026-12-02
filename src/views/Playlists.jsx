@@ -1,0 +1,122 @@
+import { useMemo, useState } from 'react';
+import QueueList, { NameField } from '../components/QueueList.jsx';
+import { Play, Shuffle } from '../icons.jsx';
+import { fmtLong, nf } from '../util.js';
+
+// Vista «Listas»: la cola actual (editable) y las listas guardadas.
+export default function Playlists({ api, player, playlists, tracksById, coverMeta }) {
+  const [sel, setSel] = useState('queue');
+  const [naming, setNaming] = useState(null); // 'save' | 'rename' | 'new'
+  const [msg, setMsg] = useState(null);
+  const list = playlists.find((l) => l.id === sel) || null;
+  const current = sel !== 'queue' && !list ? 'queue' : sel;
+  const say = (t) => {
+    setMsg(t);
+    setTimeout(() => setMsg(null), 3000);
+  };
+
+  const rowOf = (id) => {
+    const t = tracksById.get(id);
+    return t ? { id, title: t.title, artist: t.artist, coverId: t.coverId, coverRev: coverMeta[t.coverId]?.rev || 0, duration: t.duration } : null;
+  };
+  const queueRows = useMemo(() => player.queue.map(rowOf).filter(Boolean), [player.queue, tracksById, coverMeta]); // eslint-disable-line react-hooks/exhaustive-deps
+  const listRows = useMemo(() => (list ? list.ids.map(rowOf).filter(Boolean) : []), [list, tracksById, coverMeta]); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = (rows) => rows.reduce((s, r) => s + (r.duration || 0), 0);
+
+  const importLists = async () => {
+    const r = await api.importPlaylists();
+    if (r?.ok) say(`${r.lists === 1 ? '1 lista importada' : `${r.lists} listas importadas`}: ${nf.format(r.found)} pistas${r.missing ? `, ${nf.format(r.missing)} no están en la biblioteca` : ''}.`);
+  };
+
+  return (
+    <div className="pl">
+      <aside className="pl-side" aria-label="Listas">
+        <button className={`pl-item ${current === 'queue' ? 'on' : ''}`} onClick={() => setSel('queue')}>
+          <b>Cola actual</b>
+          <span className="dim">{nf.format(player.queue.length)} pistas</span>
+        </button>
+        <div className="pl-label">Listas guardadas</div>
+        {playlists.map((l) => (
+          <button key={l.id} className={`pl-item ${current === l.id ? 'on' : ''}`} onClick={() => { setSel(l.id); setNaming(null); }}>
+            <b>{l.name}</b>
+            <span className="dim">{nf.format(l.ids.length)} pistas</span>
+          </button>
+        ))}
+        {!playlists.length && <span className="dim" style={{ padding: '4px 10px' }}>Todavía no hay listas.</span>}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+          {naming === 'new' ? (
+            <NameField submit={async (name) => { const id = await api.createPlaylist(name, []); setSel(id); setNaming(null); }} cancel={() => setNaming(null)} label="Crear" />
+          ) : (
+            <button className="btn small" onClick={() => setNaming('new')}>Nueva lista</button>
+          )}
+          <button className="btn small" onClick={importLists} title="Importar archivos .m3u8 o .m3u">Importar .m3u8…</button>
+        </div>
+      </aside>
+
+      <section className="pl-main">
+        {msg && <div className="pl-msg" role="status">{msg}</div>}
+        {current === 'queue' ? (
+          <>
+            <div className="pl-head">
+              <div>
+                <h2>Cola actual</h2>
+                <span className="dim">{nf.format(queueRows.length)} pistas · {fmtLong(total(queueRows))}</span>
+              </div>
+              <div className="pl-actions">
+                {naming === 'save' ? (
+                  <NameField submit={async (name) => { await api.createPlaylist(name, player.queue); setNaming(null); say(`Cola guardada como «${name}».`); }} cancel={() => setNaming(null)} />
+                ) : (
+                  <>
+                    <button className="btn small" onClick={() => setNaming('save')} disabled={!player.queue.length}>Guardar como lista…</button>
+                    <button className="btn small" onClick={player.clearUpcoming} disabled={player.index >= player.queue.length - 1}>Vaciar lo que sigue</button>
+                  </>
+                )}
+              </div>
+            </div>
+            <QueueList items={queueRows} current={player.index} onJump={player.jumpTo} onMove={player.moveItem} onRemove={player.removeAt} empty="La cola está vacía. Reproduce un álbum o usa «Agregar a…» → cola." />
+          </>
+        ) : (
+          <>
+            <div className="pl-head">
+              <div style={{ minWidth: 0 }}>
+                {naming === 'rename' ? (
+                  <NameField initial={list.name} submit={async (name) => { await api.renamePlaylist(list.id, name); setNaming(null); }} cancel={() => setNaming(null)} label="Renombrar" />
+                ) : (
+                  <h2 title={list.name}>{list.name}</h2>
+                )}
+                <span className="dim">
+                  {nf.format(listRows.length)} pistas · {fmtLong(total(listRows))}
+                </span>
+              </div>
+              <div className="pl-actions">
+                <button className="btn solid small" onClick={() => player.playList(listRows.map((r) => r.id), 0)} disabled={!listRows.length}><Play size={14} /> Reproducir</button>
+                <button className="btn small" onClick={() => { player.setShuffle(true); player.playList(listRows.map((r) => r.id), Math.floor(Math.random() * listRows.length)); }} disabled={!listRows.length}><Shuffle /> Aleatorio</button>
+                <button className="btn small" onClick={() => player.enqueue(listRows.map((r) => r.id), 'end')} disabled={!listRows.length}>A la cola</button>
+                <button className="btn small" onClick={() => setNaming('rename')}>Renombrar</button>
+                <button className="btn small" onClick={async () => { const r = await api.exportPlaylist(list.id); if (r?.ok) say(`Exportada: ${r.file}`); }}>Exportar .m3u8</button>
+                <button className="btn small danger" onClick={async () => { if (confirmDelete(list.name)) { await api.deletePlaylist(list.id); setSel('queue'); } }}>Eliminar</button>
+              </div>
+            </div>
+            <QueueList
+              items={listRows}
+              onJump={(i) => player.playList(listRows.map((r) => r.id), i)}
+              onMove={(from, to) => {
+                const ids = listRows.map((r) => r.id);
+                const [id] = ids.splice(from, 1);
+                ids.splice(to, 0, id);
+                api.setPlaylist(list.id, ids);
+              }}
+              onRemove={(i) => api.setPlaylist(list.id, listRows.filter((_, k) => k !== i).map((r) => r.id))}
+              empty="Lista vacía. Agrega pistas desde un álbum o desde Edición masiva con «Agregar a…»."
+            />
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// Eliminar una lista no toca la música; se confirma igual porque no tiene deshacer.
+function confirmDelete(name) {
+  return window.confirm(`¿Eliminar la lista «${name}»? La música no se borra.`);
+}

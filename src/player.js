@@ -143,6 +143,77 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
     [engine, load]
   );
 
+  // --- Edición de la cola (ventana principal y mini).
+  const setQ = (q, i) => {
+    state.current = { ...state.current, queue: q, index: i };
+    setQueue(q);
+    setIndex(i);
+  };
+
+  // Salta a una posición de la cola y la reproduce.
+  const jumpTo = useCallback(
+    (i) => {
+      const { queue: q } = state.current;
+      if (i < 0 || i >= q.length) return;
+      setQ(q, i);
+      load(q, i, true);
+    },
+    [load]
+  );
+
+  // Mueve un elemento; la pista que suena sigue sonando (se ajusta el índice).
+  const moveItem = useCallback((from, to) => {
+    const { queue: q, index: i } = state.current;
+    if (from === to || from < 0 || from >= q.length || to < 0 || to >= q.length) return;
+    const nq = [...q];
+    const [id] = nq.splice(from, 1);
+    nq.splice(to, 0, id);
+    let ni = i;
+    if (from === i) ni = to;
+    else if (from < i && to >= i) ni = i - 1;
+    else if (from > i && to <= i) ni = i + 1;
+    setQ(nq, ni);
+  }, []);
+
+  // Quita un elemento. Si es la que suena, pasa a la siguiente (o se detiene al final).
+  const removeAt = useCallback(
+    (k) => {
+      const { queue: q, index: i } = state.current;
+      if (k < 0 || k >= q.length) return;
+      const nq = q.filter((_, j) => j !== k);
+      if (k < i) return setQ(nq, i - 1);
+      if (k > i) return setQ(nq, i);
+      if (!nq.length) {
+        engine.pause();
+        return setQ([], -1);
+      }
+      const ni = Math.min(k, nq.length - 1);
+      setQ(nq, ni);
+      if (k < nq.length) load(nq, ni, !engine.paused);
+      else engine.pause();
+    },
+    [engine, load]
+  );
+
+  // Vacía lo que viene después de la pista actual.
+  const clearUpcoming = useCallback(() => {
+    const { queue: q, index: i } = state.current;
+    if (i < 0) return setQ([], -1);
+    setQ(q.slice(0, i + 1), i);
+  }, []);
+
+  // Agrega a la cola: «next» justo después de la actual, «end» al final.
+  const enqueue = useCallback(
+    (ids, where = 'end') => {
+      const { queue: q, index: i } = state.current;
+      if (!ids?.length) return;
+      if (!q.length || i < 0) return playList(ids, 0);
+      const nq = where === 'next' ? [...q.slice(0, i + 1), ...ids, ...q.slice(i + 1)] : [...q, ...ids];
+      setQ(nq, i);
+    },
+    [playList]
+  );
+
   const toggle = useCallback(() => {
     const { queue: q, index: i } = state.current;
     if (!engine.cur || engine.finished) {
@@ -206,7 +277,7 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
   }, [playing]);
 
-  return { queue, setQueue, index, current, playing, time, duration, volume, shuffle, repeat, error, playList, step, toggle, seek, setVolume, setShuffle, setRepeat, release };
+  return { queue, setQueue, index, current, playing, time, duration, volume, shuffle, repeat, error, playList, step, toggle, seek, setVolume, setShuffle, setRepeat, release, jumpTo, moveItem, removeAt, clearUpcoming, enqueue };
 }
 
 function shuffled(a) {
