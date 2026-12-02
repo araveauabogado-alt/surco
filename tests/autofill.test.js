@@ -57,7 +57,7 @@ test('autocompletar: propone lo que falta, empareja pistas y se aplica', async (
   const lib = new Library(path.join(base, 'data'));
   await lib.scan([path.join(base, 'm')]);
   const [album] = groupAlbums(lib.snapshot());
-  assert.deepEqual(missingOf(album).sort(), ['albumArtist', 'cover', 'genre', 'trackNo', 'trackTotal', 'year']);
+  assert.deepEqual(missingOf(album).sort(), ['albumArtist', 'cover', 'genre', 'trackNo', 'year']);
   assert.equal(localGuess(album).year, 2019);
 
   const calls = [];
@@ -70,8 +70,8 @@ test('autocompletar: propone lo que falta, empareja pistas y se aplica', async (
   assert.equal(byKey.year.proposed, '2019');
   assert.equal(byKey.genre.proposed, 'Indie rock');
   assert.equal(byKey.albumArtist.proposed, 'Los Faros del Sur');
-  assert.ok(byKey.trackNo && byKey.trackTotal && byKey.cover);
-  assert.equal(byKey.trackTotal.proposed, '3');
+  assert.ok(byKey.trackNo && byKey.cover);
+  assert.ok(!byKey.trackTotal, 'el total de pistas ya no se propone');
   assert.equal(Object.keys(p.trackChanges).length, 3);
 
   // La segunda vez sale de la caché: no hay consultas nuevas.
@@ -81,17 +81,17 @@ test('autocompletar: propone lo que falta, empareja pistas y se aplica', async (
 
   // Se aplican solo los campos aprobados (sin género).
   const byId = new Map(lib.snapshot().map((t) => [t.id, t]));
-  const items = changesFor(p, byId, ['year', 'albumArtist', 'trackNo', 'trackTotal']);
+  const items = changesFor(p, byId, ['year', 'albumArtist', 'trackNo']);
   assert.equal(items.length, 3);
   assert.ok(items.every((it) => !('genre' in it.changes)));
   const w = writeMany(items.map((it) => ({ path: it.path, changes: it.changes })));
   assert.equal(w.failed.length, 0);
   await lib.refresh(w.ok);
   const after = lib.snapshot().sort((a, b) => a.trackNo - b.trackNo);
-  assert.deepEqual(after.map((t) => [t.title, t.trackNo, t.trackTotal, t.year, t.albumArtist, t.genre]), [
-    ['Marea baja', 1, 3, 2019, 'Los Faros del Sur', ''],
-    ['Faro apagado', 2, 3, 2019, 'Los Faros del Sur', ''],
-    ['Costa interior', 3, 3, 2019, 'Los Faros del Sur', '']
+  assert.deepEqual(after.map((t) => [t.title, t.trackNo, t.year, t.albumArtist, t.genre]), [
+    ['Marea baja', 1, 2019, 'Los Faros del Sur', ''],
+    ['Faro apagado', 2, 2019, 'Los Faros del Sur', ''],
+    ['Costa interior', 3, 2019, 'Los Faros del Sur', '']
   ]);
 
   // Deshacer: se escriben los valores anteriores.
@@ -123,20 +123,18 @@ test('autocompletar sin internet: deduce de la carpeta y de los nombres de archi
   const p = await proposeFor(album, mb);
   assert.ok(p.error);
   const keys = p.fields.map((f) => f.key);
-  assert.ok(keys.includes('year') && keys.includes('albumArtist') && keys.includes('compilation') && keys.includes('trackNo') && keys.includes('trackTotal'));
-  assert.equal(p.fields.find((f) => f.key === 'trackTotal').proposed, '2');
+  assert.ok(keys.includes('year') && keys.includes('albumArtist') && keys.includes('compilation') && keys.includes('trackNo') && !keys.includes('trackTotal'));
   assert.equal(p.fields.find((f) => f.key === 'year').proposed, '2020');
   assert.equal(p.trackChanges.a.trackNo, '1');
 });
 
-test('autocompletar: si solo falta el total de pistas, no se consulta internet', () => {
+test('autocompletar: el total de pistas no cuenta como dato faltante', () => {
   const tracks = [1, 2, 3, 4].map((n) => ({ id: `t${n}`, path: `/m/A - B/${n} x.flac`, artist: 'A', albumArtist: 'A', album: 'B', year: 2001, genre: 'Rock', trackNo: n, coverId: 'c' }));
   const album = { id: 'a', title: 'B', artist: 'A', dir: '/m/A - B', coverId: 'c', tracks };
-  assert.deepEqual(missingOf(album), ['trackTotal']);
+  assert.deepEqual(missingOf(album), []);
   assert.equal(needsRemote(album), false);
   const p = proposeLocal(album);
   assert.equal(p.remote, 'none');
-  assert.deepEqual(p.fields.map((f) => [f.key, f.proposed, f.source]), [['trackTotal', '4', 'Pistas en la carpeta']]);
-  const items = changesFor(p, new Map(tracks.map((t) => [t.id, t])), ['trackTotal']);
-  assert.ok(items.length === 4 && items.every((i) => i.changes.trackTotal === '4' && Object.keys(i.changes).length === 1));
+  assert.deepEqual(p.fields, []);
+  assert.deepEqual(p.trackChanges, {});
 });

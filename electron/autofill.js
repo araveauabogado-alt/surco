@@ -90,7 +90,6 @@ const FIELD_LABELS = {
   year: 'Año',
   genre: 'Género',
   trackNo: 'N.º de pista',
-  trackTotal: 'Total de pistas',
   discNo: 'Disco',
   cover: 'Carátula'
 };
@@ -118,7 +117,6 @@ export function missingOf(album) {
   if (some((t) => !t.genre)) miss.push('genre');
   if (some((t) => !t.albumArtist)) miss.push('albumArtist');
   if (some((t) => !t.trackNo)) miss.push('trackNo');
-  if (some((t) => !t.trackTotal)) miss.push('trackTotal');
   if (!album.coverId) miss.push('cover');
   return miss;
 }
@@ -139,16 +137,6 @@ export function localGuess(album) {
   }
   const disc = /(?:cd|disc|disco)\s*[-_.]?\s*(\d{1,2})/i.exec(name);
   if (disc) out.discNo = Number(disc[1]);
-  // Total de pistas por disco: las pistas del álbum en la carpeta (o el número de
-  // pista más alto, si es mayor, por si falta algún archivo).
-  out.totals = {};
-  const byDisc = new Map();
-  for (const t of album.tracks) {
-    const d = t.discNo || 1;
-    if (!byDisc.has(d)) byDisc.set(d, []);
-    byDisc.get(d).push(t);
-  }
-  for (const [d, ts] of byDisc) out.totals[d] = Math.max(ts.length, ...ts.map((t) => t.trackNo || 0));
   // Número de pista desde el nombre del archivo ("03 Título.flac", "3-03 Título").
   out.trackNos = {};
   for (const t of album.tracks) {
@@ -198,8 +186,7 @@ function topGenre(rel) {
 export function matchTracks(album, rel) {
   const mbTracks = [];
   for (const m of rel.media || []) {
-    const total = m['track-count'] || (m.tracks || []).length;
-    for (const t of m.tracks || []) mbTracks.push({ disc: m.position || 1, no: Number(t.position || t.number), title: t.title || t.recording?.title, length: (t.length || t.recording?.length || 0) / 1000, total, discs: (rel.media || []).length });
+    for (const t of m.tracks || []) mbTracks.push({ disc: m.position || 1, no: Number(t.position || t.number), title: t.title || t.recording?.title, length: (t.length || t.recording?.length || 0) / 1000, discs: (rel.media || []).length });
   }
   const used = new Set();
   const out = {};
@@ -252,7 +239,6 @@ export function buildProposal(album, { rel = null, score = 0, candidates = [], l
       if (!mt) continue;
       const ch = {};
       if (!t.trackNo) ch.trackNo = String(mt.no);
-      if (!t.trackTotal) ch.trackTotal = String(mt.total);
       if (!t.discNo && mt.discs > 1) ch.discNo = String(mt.disc);
       if (Object.keys(ch).length) trackChanges[t.id] = ch;
     }
@@ -267,13 +253,6 @@ export function buildProposal(album, { rel = null, score = 0, candidates = [], l
     if (!t.trackNo && g && !trackChanges[t.id]?.trackNo) trackChanges[t.id] = { ...(trackChanges[t.id] || {}), trackNo: String(g.trackNo), _noLocal: true, ...(g.discNo && !t.discNo ? { discNo: String(g.discNo) } : {}) };
   }
   if (!rel && local.discNo && ts.some((t) => !t.discNo)) add('discNo', local.discNo, 'Nombre de carpeta');
-  // Total de pistas calculado con las pistas de la carpeta, si MusicBrainz no lo dio.
-  for (const t of ts) {
-    if (t.trackTotal || trackChanges[t.id]?.trackTotal) continue;
-    const disc = Number(trackChanges[t.id]?.discNo || t.discNo || 1);
-    const total = local.totals?.[disc];
-    if (total) trackChanges[t.id] = { ...(trackChanges[t.id] || {}), trackTotal: String(total), _totalLocal: true };
-  }
   const withNo = Object.values(trackChanges).filter((c) => c.trackNo);
   if (withNo.length) {
     const nos = withNo.map((c) => Number(c.trackNo)).sort((a, b) => a - b);
@@ -286,21 +265,7 @@ export function buildProposal(album, { rel = null, score = 0, candidates = [], l
       source: rel && withNo.some((c) => !c._noLocal) ? 'MusicBrainz' : 'Nombre de archivo'
     });
   }
-  const withTotal = Object.values(trackChanges).filter((c) => c.trackTotal);
-  if (withTotal.length) {
-    const totals = [...new Set(withTotal.map((c) => c.trackTotal))];
-    fields.push({
-      key: 'trackTotal',
-      label: 'Total de pistas',
-      current: '—',
-      proposed: totals.length === 1 ? totals[0] : totals.join(' / ') + ' (por disco)',
-      source: withTotal.every((c) => c._totalLocal) ? 'Pistas en la carpeta' : 'MusicBrainz'
-    });
-  }
-  for (const c of Object.values(trackChanges)) {
-    delete c._totalLocal;
-    delete c._noLocal;
-  }
+  for (const c of Object.values(trackChanges)) delete c._noLocal;
   let cover = null;
   if (!album.coverId && rel && rel['cover-art-archive']?.front !== false) {
     cover = { url: coverArtUrl(rel.id, 500), downloadUrl: coverArtUrl(rel.id, 1200) };
@@ -375,10 +340,7 @@ export function changesFor(proposal, tracksById, selectedKeys) {
       if (f.key === 'compilation') ch.compilation = '1';
     }
     const tc = proposal.trackChanges[id];
-    if (tc) {
-      if (sel.has('trackNo')) for (const k of ['trackNo', 'discNo']) if (tc[k] && !t[k]) ch[k] = tc[k];
-      if (sel.has('trackTotal') && tc.trackTotal && !t.trackTotal) ch.trackTotal = tc.trackTotal;
-    }
+    if (tc && sel.has('trackNo')) for (const k of ['trackNo', 'discNo']) if (tc[k] && !t[k]) ch[k] = tc[k];
     if (Object.keys(ch).length) items.push({ id, path: t.path, changes: ch, before: Object.fromEntries(Object.keys(ch).map((k) => [k, k === 'compilation' ? (t.compilation ? '1' : '0') : t[k] ?? ''])) });
   }
   return items;
