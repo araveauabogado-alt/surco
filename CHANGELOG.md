@@ -1,5 +1,8 @@
 # Cambios de Surco
 
+## 0.9.1 — 2026-12-02
+- Bandeja: al cerrar con la X en modo «Seguir en la bandeja» ya no queda en la barra de tareas un botón de Surco que no hacía nada.
+
 ## 0.9.0 — 2026-12-02
 - **Continuar donde quedó:** al abrir Surco vuelve la última cola, en pausa en la misma pista y posición, también después de un cierre inesperado (Ajustes → Reproducción para desactivarlo).
 - **Deshacer cambios de etiquetas:** después de guardar en Edición masiva, por carpeta o en la página de artista aparece «Deshacer» (también Ctrl+Z). Se restaura el valor exacto de cada campo, incluidos varios artistas por separado y la carátula, aunque la pista se haya movido. Ajustes → «Cambios de etiquetas recientes» guarda los últimos 20.

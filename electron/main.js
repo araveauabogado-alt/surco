@@ -1082,9 +1082,11 @@ function iconPath() {
   return path.join(__dirname, '../build/icon.png');
 }
 
+// Nota (0.9.1): no se usa setSkipTaskbar. Una ventana oculta ya no tiene botón en la
+// barra de tareas; quitarlo además a mano (ITaskbarList::DeleteTab) y luego ocultar
+// dejaba en Windows un botón fantasma que no hacía nada.
 function showMain() {
   if (!win) return;
-  win.setSkipTaskbar(false);
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -1140,7 +1142,6 @@ function openMini() {
     miniWin = null;
     showMain();
   });
-  win?.setSkipTaskbar(true);
   win?.hide();
 }
 
@@ -1258,8 +1259,7 @@ async function createWindow() {
     if (action === 'quit') return;
     e.preventDefault();
     if (action === 'tray') {
-      // Solo queda el ícono de la bandeja: sin botón en la barra de tareas.
-      win.setSkipTaskbar(true);
+      // Solo queda el ícono de la bandeja (al ocultarla, Windows quita su botón).
       win.hide();
     } else win.minimize();
   });
