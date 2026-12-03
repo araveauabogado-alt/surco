@@ -7,20 +7,17 @@ import PlayerBar from './components/PlayerBar.jsx';
 import Albums from './views/Albums.jsx';
 import AlbumDetail from './views/AlbumDetail.jsx';
 import Artists from './views/Artists.jsx';
-import Tracks from './views/Tracks.jsx';
-import Organize from './views/Organize.jsx';
 import Settings from './views/Settings.jsx';
-import Duplicates from './views/Duplicates.jsx';
 import Artist from './views/Artist.jsx';
-import Autofill from './views/Autofill.jsx';
+import Missing from './views/Missing.jsx';
 import Playlists from './views/Playlists.jsx';
 import { SHORTCUTS, actionFor } from './shortcuts.js';
 import { usePlayer } from './player.js';
 import { applyTheme } from './theme.js';
-import { albumKey, commonFolder, groupAlbums, inFolder, isIncomplete, matches } from './util.js';
+import { albumKey, groupAlbums, isIncomplete, matches } from './util.js';
 import { Search } from './icons.jsx';
 
-const TITLES = { playlists: 'Listas', albums: 'Álbumes', artists: 'Artistas', tracks: 'Edición masiva', organize: 'Organizar archivos', dupes: 'Duplicados', autofill: 'Completar datos', settings: 'Ajustes' };
+const TITLES = { playlists: 'Listas', albums: 'Álbumes', artists: 'Artistas', missing: 'Datos faltantes', settings: 'Ajustes' };
 
 export default function App({ api, boot }) {
   const [tracks, setTracks] = useState(boot.tracks);
@@ -30,14 +27,12 @@ export default function App({ api, boot }) {
   const [albumSel, setAlbumSel] = useState(null);
   const [artistFilter, setArtistFilter] = useState(null);
   const [query, setQuery] = useState('');
-  const [selection, setSelection] = useState(new Set());
   const [scan, setScan] = useState(null);
   const [plays, setPlays] = useState(boot.plays || {});
   const [coverMeta, setCoverMeta] = useState(boot.coverMeta || {});
   const [eqOpen, setEqOpen] = useState(false);
   const eqSaveTimer = useRef(null);
   const [artistSel, setArtistSel] = useState(null);
-  const [editFolder, setEditFolder] = useState(null); // carpeta elegida en Edición masiva
   const [playlists, setPlaylists] = useState(boot.playlists || []);
   const [update, setUpdate] = useState(boot.update);
   useEffect(() => api.onUpdate?.(setUpdate), [api]);
@@ -164,14 +159,6 @@ export default function App({ api, boot }) {
     return api.onOpenFiles((res) => openFiles.current(res));
   }, [api]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // La selección solo conserva pistas que siguen existiendo.
-  useEffect(() => {
-    setSelection((sel) => {
-      const next = new Set([...sel].filter((id) => tracksById.has(id)));
-      return next.size === sel.size ? sel : next;
-    });
-  }, [tracksById]);
-
   const filtered = useMemo(() => (query ? tracks.filter((t) => matches(t, query)) : tracks), [tracks, query]);
   const allAlbums = useMemo(() => groupAlbums(tracks), [tracks]);
   const albums = useMemo(() => (query ? groupAlbums(filtered) : allAlbums), [filtered, allAlbums, query]);
@@ -188,56 +175,10 @@ export default function App({ api, boot }) {
   };
   const backFromAlbum = useRef('albums');
   const openAlbum = (key) => {
-    backFromAlbum.current = ['artist', 'albums', 'tracks'].includes(view) ? view : 'albums';
+    backFromAlbum.current = ['artist', 'albums', 'missing'].includes(view) ? view : 'albums';
     setAlbumSel(key);
     setView('album');
   };
-
-  const editTracks = (ids) => {
-    setEditFolder(null);
-    setSelection(new Set(ids));
-    setQuery('');
-    setView('tracks');
-  };
-  // Edición por carpeta: limita la lista a la carpeta y deja todas sus pistas seleccionadas.
-  const pickFolder = (dir) => {
-    setEditFolder(dir || null);
-    setSelection(dir ? new Set(tracks.filter((t) => inFolder(t, dir)).map((t) => t.id)) : new Set());
-    if (dir) {
-      setQuery('');
-      setView('tracks');
-    }
-  };
-
-  // Último cambio de etiquetas, para ofrecer «Deshacer» (también con Ctrl+Z).
-  const [tagUndo, setTagUndo] = useState(null);
-  const undoTimer = useRef(null);
-  const showUndo = (u) => {
-    clearTimeout(undoTimer.current);
-    setTagUndo(u);
-    if (u && !u.busy) undoTimer.current = setTimeout(() => setTagUndo(null), 20000);
-  };
-  const saveTags = async (items, cover) => {
-    const resume = player.release(items.map((i) => i.id));
-    try {
-      const res = await api.writeTags(items, cover);
-      if (res?.undoId) showUndo({ id: res.undoId, text: `Etiquetas guardadas en ${res.ok.length === 1 ? '1 archivo' : `${res.ok.length} archivos`}.` });
-      return res;
-    } finally {
-      resume();
-    }
-  };
-  const undoTags = async (id) => {
-    showUndo({ id, busy: true, text: 'Deshaciendo…' });
-    try {
-      const r = await api.undoTags(id);
-      showUndo({ done: true, text: `Se restauraron ${r.restored === 1 ? '1 archivo' : `${r.restored} archivos`}${r.failed.length ? ` (${r.failed.length} no se pudieron)` : ''}${r.missing ? ` · ${r.missing} ya no existen` : ''}.` });
-    } catch (e) {
-      showUndo({ done: true, text: String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') });
-    }
-  };
-  const undoRef = useRef(null);
-  undoRef.current = tagUndo;
 
   // Atajos de teclado (lista y ayuda en src/shortcuts.js; F1 la muestra).
   const [help, setHelp] = useState(false);
@@ -270,12 +211,8 @@ export default function App({ api, boot }) {
       else if (a.type === 'view') go(a.view);
       else if (a.type === 'back') setView(v === 'album' ? backFromAlbum.current : v === 'artist' ? 'artists' : 'albums');
       else if (a.type === 'help') setHelp((h) => !h);
-      else if (a.type === 'undo') {
-        const u = undoRef.current;
-        if (u?.id && !u.busy && !u.done) undoTags(u.id);
-      }
       else if (a.type === 'search') {
-        if (!['albums', 'artists', 'tracks'].includes(v)) go('albums');
+        if (!['albums', 'artists'].includes(v)) go('albums');
         setTimeout(() => searchRef.current?.focus(), 0);
         setTimeout(() => searchRef.current?.select(), 0);
       }
@@ -291,11 +228,11 @@ export default function App({ api, boot }) {
     <CoverMeta.Provider value={coverMeta}>
     <div className="app">
       <Sidebar view={view} go={go} stats={stats} scan={scan} folders={settings.folders} />
-      <main className={`content ${['tracks', 'albums', 'artists', 'autofill'].includes(view) && !empty ? 'fill' : ''}`}>
+      <main className={`content ${['albums', 'artists', 'missing'].includes(view) && !empty ? 'fill' : ''}`}>
         {title && (
           <div className="head">
             <h1>{title}</h1>
-            {['albums', 'artists', 'tracks'].includes(view) && (
+            {['albums', 'artists'].includes(view) && (
               <label className="search">
                 <Search />
                 <span style={{ position: 'absolute', left: -9999 }}>Buscar</span>
@@ -306,13 +243,6 @@ export default function App({ api, boot }) {
         )}
 
         {help && <ShortcutHelp close={() => setHelp(false)} />}
-        {tagUndo && (
-          <div className="updbar undobar" role="status">
-            <span>{tagUndo.text}</span>
-            {tagUndo.id && !tagUndo.busy && !tagUndo.done && <button className="btn small" onClick={() => undoTags(tagUndo.id)}>Deshacer (Ctrl+Z)</button>}
-            {(tagUndo.done || !tagUndo.id) && <button className="btn small" onClick={() => setTagUndo(null)}>Cerrar</button>}
-          </div>
-        )}
         {update?.status === 'ready' && (
           <div className="updbar" role="status">
             <span>Surco {update.version} está lista. Se instala sola al cerrar Surco.</span>
@@ -334,8 +264,6 @@ export default function App({ api, boot }) {
             album={allAlbums.find((a) => a.key === albumSel)}
             player={player}
             back={() => setView(backFromAlbum.current)}
-            editTracks={editTracks}
-            editFolder={(ts) => pickFolder(commonFolder(ts))}
             showInFolder={api.showInFolder}
             api={api}
             playlists={playlists}
@@ -350,20 +278,11 @@ export default function App({ api, boot }) {
             player={player}
             back={() => setView('artists')}
             openAlbum={openAlbum}
-            editTracks={editTracks}
-            writeTags={(items) => saveTags(items, undefined)}
           />
         )}
         {!empty && view === 'playlists' && <Playlists api={api} player={player} playlists={playlists} tracksById={tracksById} coverMeta={coverMeta} />}
-        {!empty && view === 'dupes' && <Duplicates api={api} tracksById={tracksById} player={player} />}
-        {!empty && view === 'autofill' && <Autofill api={api} />}
-        {!empty && view === 'tracks' && (
-          <Tracks tracks={filtered} selection={selection} setSelection={setSelection} onSave={saveTags} pickImage={api.pickImage} play={player.playList} roots={settings.folders} addMenu={{ api, player, playlists }} folder={editFolder} pickFolder={pickFolder} />
-        )}
-        {!empty && view === 'organize' && (
-          <Organize api={api} settings={settings} saveSettings={saveSettings} selectionIds={[...selection]} beforeMove={() => player.release()} libVersion={tracks} />
-        )}
-        {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} libInfo={boot.libInfo} trackCount={tracks.length} about={{ version: boot.version, versions: boot.versions }} showHelp={() => setHelp(true)} update={update} undoTags={undoTags} />}
+        {!empty && view === 'missing' && <Missing albums={allAlbums} openAlbum={openAlbum} showInFolder={api.showInFolder} />}
+        {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} libInfo={boot.libInfo} trackCount={tracks.length} about={{ version: boot.version, versions: boot.versions }} showHelp={() => setHelp(true)} update={update} />}
         </ErrorBoundary>
       </main>
       <PlayerBar p={player} onOpenAlbum={(t) => openAlbum(albumKey(t))} onMini={() => api.openMini()} onEq={() => setEqOpen((o) => !o)} eqOn={!!settings.eq?.on} eqOpen={eqOpen} />

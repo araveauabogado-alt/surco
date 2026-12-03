@@ -1,5 +1,10 @@
 # Cambios de Surco
 
+## 0.11.0 — 2026-12-02
+- **Surco pasa a ser solo reproductor:** se quitaron Edición masiva, Completar datos, Organizar archivos y Duplicados, y con ellos «Editar metadatos», «Editar carpeta», «Unificar» en Artista y el historial de cambios de etiquetas. Surco ya no escribe, mueve ni borra archivos de música. Las etiquetas y los nombres de archivo se manejan con Mp3tag y Bulk Rename Utility; Surco relee los cambios solo.
+- **Nueva vista «Datos faltantes»** (Ctrl+4): álbumes con año, género, artista, álbum o n.º de pista vacíos, o sin carátula, con filtros por campo, «Mostrar en carpeta» y acceso al álbum. Solo detecta; no modifica nada.
+- Instalación más liviana: node-taglib-sharp ya no va en el programa (solo en las pruebas).
+
 ## 0.10.0 — 2026-12-02
 - **Diseño del ecosistema aprobado:**
   - **Ajustes › Reflejos:** color de botones, selección y avance. Por omisión «Automático», que sigue el color de énfasis de Windows y cambia en vivo. También Menta, Ámbar, Lavanda, Cielo o un color HEX propio. Si el color es muy oscuro, se aclara solo para que los botones se lean bien (en el tema Claro se oscurece).

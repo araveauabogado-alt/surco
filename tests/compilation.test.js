@@ -5,12 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Library, albumKey } from '../electron/library.js';
-import { writeMany } from '../electron/tags.js';
-import { plan } from '../electron/organize.js';
+import { writeMany } from './helpers/tags.js';
 
 const ff = (args) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args]);
 
-test('compilaciones: se deducen, se etiquetan y se organizan bajo «Varios artistas»', async () => {
+test('compilaciones: se deducen y se leen bien al etiquetarlas por fuera', async () => {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), 'surco-va-'));
   const m = path.join(base, 'm');
   const dir = path.join(m, 'Exitos 2020');
@@ -37,8 +36,6 @@ test('compilaciones: se deducen, se etiquetan y se organizan bajo «Varios artis
     assert.equal(t.inferredVA, false);
   }
 
-  const moves = plan(tracks, '{artista_album}/{album}/{n} {artista} - {titulo}', (p) => lib.rootOf(p, [m]));
-  for (const mv of moves) assert.ok(path.relative(m, mv.to).startsWith(path.join('Varios artistas', 'Éxitos 2020')), mv.to);
 
   // Quitar la marca de compilación también funciona.
   const w2 = writeMany([{ path: tracks[0].path, changes: { compilation: '0' } }]);

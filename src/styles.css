@@ -367,3 +367,5 @@ select.textinput { padding: 0 8px; }
 .accentcustom .textinput { width: 110px; text-transform: uppercase; }
 .brand img { height: 22px; display: block; }
 [data-theme='light'] .brand img, [data-theme='light'] .logo-invert { filter: invert(1); }
+.linkish { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.linkish:hover span:first-child { text-decoration: underline; }

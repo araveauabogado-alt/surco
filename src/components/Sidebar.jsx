@@ -5,10 +5,7 @@ const NAV = [
   ['albums', 'Álbumes'],
   ['artists', 'Artistas'],
   ['playlists', 'Listas'],
-  ['tracks', 'Edición masiva'],
-  ['autofill', 'Completar datos'],
-  ['organize', 'Organizar archivos'],
-  ['dupes', 'Duplicados'],
+  ['missing', 'Datos faltantes'],
   ['settings', 'Ajustes']
 ];
 
@@ -22,7 +19,7 @@ export default function Sidebar({ view, go, stats, scan, folders }) {
         {NAV.map(([k, label]) => (
           <button key={k} className={`navbtn ${active === k ? 'on' : ''}`} onClick={() => go(k)} aria-current={active === k ? 'page' : undefined}>
             {label}
-            {k === 'tracks' && stats.incomplete > 0 && <span className="count" title="Pistas con datos incompletos">{nf.format(stats.incomplete)}</span>}
+            {k === 'missing' && stats.incomplete > 0 && <span className="count" title="Pistas con datos incompletos">{nf.format(stats.incomplete)}</span>}
           </button>
         ))}
       </div>

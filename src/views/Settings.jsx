@@ -14,7 +14,7 @@ function Toggle({ label, hint, on, set }) {
   );
 }
 
-export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan, libInfo, trackCount, about, showHelp, update, undoTags }) {
+export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan, libInfo, trackCount, about, showHelp, update }) {
   const closeAction = settings.closeAction || (settings.closeToTray ? 'tray' : 'minimize');
   const [backupMsg, setBackupMsg] = useState(null);
   const mode = settings.accentMode || 'auto';
@@ -133,8 +133,6 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
         <Toggle label="Reproductor mini siempre encima" hint="También se cambia con la chincheta del mini o con Ctrl+Alt+T." on={settings.miniPinned} set={(v) => api.pinMini(v)} />
       </section>
 
-      <TagHistory api={api} undoTags={undoTags} />
-
       {platform === 'win32' && <DefaultApp api={api} registered={!!settings.defaultRegistered} />}
 
       <section>
@@ -154,17 +152,13 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
       </section>
 
       <section>
-        <h2>Organización</h2>
-        <Toggle label="Llevar archivos acompañantes" hint="Al mover un álbum completo, también se mueven sus carátulas, .cue y .log." on={settings.moveSidecars} set={(v) => saveSettings({ moveSidecars: v })} />
-      </section>
-      <section>
         <h2>Acerca de Surco</h2>
         <div className="about">
           <img src={logo} alt="" />
           <div>
             <div style={{ fontWeight: 600, fontSize: 16 }}>Surco {about?.version}</div>
             <div className="ver">Electron {about?.versions?.electron} · Chromium {about?.versions?.chrome} · Node {about?.versions?.node}</div>
-            <div className="dim" style={{ fontSize: 13, marginTop: 4 }}>Reproductor y organizador de música hecho a medida. Parte del ecosistema Surco (Windows, Surco TV y Surco móvil).</div>
+            <div className="dim" style={{ fontSize: 13, marginTop: 4 }}>Reproductor de música hecho a medida. Parte del ecosistema Surco (Windows, Android TV y teléfono).</div>
           </div>
         </div>
         <Toggle label="Actualizar automáticamente" hint="Revisa GitHub al abrir y cada 6 horas, descarga en segundo plano e instala al cerrar Surco." on={settings.autoUpdate !== false} set={(v) => saveSettings({ autoUpdate: v })} />
@@ -224,26 +218,3 @@ function updateText(u) {
 }
 
 // Cambios de etiquetas recientes (los últimos 20), con «Deshacer».
-function TagHistory({ api, undoTags }) {
-  const [items, setItems] = useState(null);
-  useEffect(() => {
-    api.tagHistory?.().then(setItems);
-    return api.onTagHistory?.(setItems);
-  }, [api]);
-  if (!items?.length) return null;
-  return (
-    <section>
-      <h2>Cambios de etiquetas recientes</h2>
-      <span className="note">Se guardan los últimos 20, con el valor exacto que tenía cada campo (y la carátula, si cambió).</span>
-      <div className="taghist">
-        {items.map((h) => (
-          <div key={h.id} className="taghist-row">
-            <span>{h.label}</span>
-            <span className="dim">{new Date(h.at).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-            {h.undone ? <span className="dim">Deshecho</span> : <button className="btn small" onClick={() => undoTags(h.id)}>Deshacer</button>}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}

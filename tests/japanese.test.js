@@ -2,9 +2,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fold, NON_WORD } from '../electron/textkey.js';
-import { folderMatches, planFolders } from '../electron/organize.js';
-import { byTags } from '../electron/duplicates.js';
-import { norm as mbNorm } from '../electron/autofill.js';
 import { splitArtists, joinArtists } from '../electron/reader.js';
 import { artistKey, compareText, matches, groupAlbums } from '../src/util.js';
 
@@ -18,48 +15,11 @@ test('fold conserva kanji y kana, unifica anchos y no rompe el dakuten', () => {
   assert.equal(fold('宇多田ヒカル　（Live）').replace(NON_WORD, ' ').trim(), '宇多田ヒカル live');
 });
 
-test('Organizar: las carpetas en japonés que ya cumplen no se renombran', () => {
-  const t = { artist: '米津玄師', albumArtist: '米津玄師', album: 'STRAY SHEEP' };
-  assert.equal(folderMatches('米津玄師 - STRAY SHEEP', t), true);
-  assert.equal(folderMatches('米津玄師 - STRAY SHEEP (2020)', t), true);
-  assert.equal(folderMatches('米津玄師 - ＳＴＲＡＹ　ＳＨＥＥＰ', t), true);
-  const t2 = { artist: '藤井 風', albumArtist: '藤井 風', album: 'HELP EVER HURT NEVER' };
-  assert.equal(folderMatches('藤井風 - HELP EVER HURT NEVER', t2), true);
-  // Un álbum distinto no cumple (antes la clave quedaba vacía y todo "coincidía").
-  assert.equal(folderMatches('米津玄師 - 馬と鹿', t), false);
-  assert.equal(folderMatches('宇多田ヒカル - 初恋', { artist: '宇多田ヒカル', album: 'BADモード' }), false);
-});
-
-test('Organizar: dos álbumes japoneses en una carpeta no se confunden', () => {
-  const root = 'D:\\Música';
-  const a = { id: '1', path: 'D:/Música/mezcla/01.flac', artist: '米津玄師', albumArtist: '米津玄師', album: '馬と鹿', title: '馬と鹿', trackNo: 1 };
-  const b = { id: '2', path: 'D:/Música/mezcla/02.flac', artist: '米津玄師', albumArtist: '米津玄師', album: 'Lemon', title: 'Lemon', trackNo: 1 };
-  const { moves } = planFolders([a, b], () => root);
-  // La carpeta mezcla dos álbumes: no se renombra entera, cada álbum va a su carpeta.
-  assert.ok(!moves.some((m) => m.kind === 'dir'), 'no debe renombrar la carpeta mezclada');
-  const dests = new Set(moves.map((m) => m.to.split(/[\\/]/).at(-2)));
-  assert.deepEqual([...dests].sort(), ['米津玄師 - Lemon', '米津玄師 - 馬と鹿'].sort());
-});
-
 test('Artista: artistas japoneses distintos no comparten clave', () => {
   assert.notEqual(artistKey('米津玄師'), artistKey('宇多田ヒカル'));
   assert.notEqual(artistKey('米津玄師'), '');
   assert.equal(artistKey('ＹＯＡＳＯＢＩ'), artistKey('YOASOBI'));
   assert.equal(artistKey('Los Faros del Sur'), artistKey('FAROS DEL SUR.'));
-});
-
-test('Duplicados por etiquetas con títulos en japonés', () => {
-  const mk = (id, title, artist) => ({ id, title, artist, duration: 200, size: 1000 + Number(id) });
-  const groups = byTags([mk('1', '馬と鹿', '米津玄師'), mk('2', '馬と鹿', '米津玄師'), mk('3', 'Lemon', '米津玄師'), mk('4', '初恋', '宇多田ヒカル'), mk('5', '初恋', '米津玄師')]);
-  const flat = groups.map((g) => [...g].sort().join(','));
-  assert.ok(flat.includes('1,2'), `debe agrupar 1 y 2: ${JSON.stringify(flat)}`);
-  assert.ok(!flat.some((g) => g.includes('4') && g.includes('5')), 'mismo título, distinto artista: no son duplicados');
-});
-
-test('Autocompletar: la clave de búsqueda conserva el japonés', () => {
-  assert.equal(mbNorm('BADモード'), 'badモード');
-  assert.equal(mbNorm('米津玄師 - 馬と鹿'), '米津玄師 馬と鹿');
-  assert.notEqual(mbNorm('初恋'), mbNorm('Lemon'));
 });
 
 test('Artistas múltiples en japonés', () => {

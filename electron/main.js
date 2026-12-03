@@ -5,22 +5,16 @@ import { Readable } from 'node:stream';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Library, inProcessRunner, isAudio } from './library.js';
-import { writeMany } from './tags.js';
-import { Organizer, plan, planFolders } from './organize.js';
 import { Settings, dailyBackup, readJsonSafe, writeJson } from './store.js';
 import { Thumbs } from './thumbs.js';
 import { Logger } from './logger.js';
 import { DecodeStream } from './decoder.js';
-import { MusicBrainz, changesFor, groupAlbums as groupForAutofill, listUndo, missingOf, proposeFor, proposeLocal, saveUndo } from './autofill.js';
 import { Transcoder, needsTranscode } from './transcode.js';
-import { FingerprintCache } from './fingerprint.js';
-import { byAudio, byHash, byTags, quality } from './duplicates.js';
 import { Plays } from './plays.js';
 import { Playlists, pathKey, readM3u, toM3u8 } from './playlists.js';
 import { audioArgs, register as registerDefaults, status as defaultsStatus, unregister as unregisterDefaults } from './defaults.js';
 import { readTrack, sha1 } from './reader.js';
 import { startUpdater } from './updater.js';
-import { TagUndo } from './tagundo.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = !!process.env.SURCO_DEV_URL;
@@ -32,7 +26,6 @@ protocol.registerSchemesAsPrivileged([
 let win;
 let settings;
 let library;
-let organizer;
 let watcher;
 let byId = new Map();
 let transcoder;
@@ -43,7 +36,6 @@ let plays;
 let playlists;
 let lastQueue = null;
 let updater = null;
-let tagUndo = null;
 // Sesión de reproducción (cola, posición): se guarda seguido para retomar al abrir,
 // también después de un cierre inesperado.
 let session = null;
@@ -66,17 +58,12 @@ const extTracks = new Map();
 let pendingOpen = null; // archivos recibidos antes de que la ventana esté lista
 let openBuffer = [];
 let openTimer = null;
-let fpCache;
-let dupesJob = null;
 let lastState = null;
 let quitting = false;
 let thumbs;
 let log = { info() {}, warn() {}, error() {} };
 let scanning = null; // promesa del escaneo en curso
 let rescanQueued = false;
-let mb;
-let autofillJob = null;
-const proposals = new Map(); // id de álbum → propuesta vigente
 let enginePort = null;
 let enginePost = () => {};
 const decoders = new Map(); // gen → DecodeStream
@@ -150,7 +137,7 @@ function resumeEngine() {
   enginePost({ type: 'resume' });
 }
 
-const FREEING = new Set(['tags:write', 'tags:undo', 'organize:apply', 'organize:undo', 'files:trash', 'autofill:apply', 'autofill:undo']);
+const FREEING = new Set(); // canales que sueltan los archivos en uso antes de correr (hoy ninguno)
 function handle(channel, fn) {
   ipcMain.handle(channel, !FREEING.has(channel) ? fn : async (...args) => {
     try {
@@ -539,91 +526,6 @@ function registerIpc() {
 
   ipcMain.handle('library:scan', () => scanAll());
 
-  ipcMain.handle('dialog:pickImage', async () => {
-    const res = await dialog.showOpenDialog(win, { title: 'Elegir carátula', properties: ['openFile'], filters: [{ name: 'Imágenes', extensions: ['jpg', 'jpeg', 'png'] }] });
-    return res.canceled ? null : res.filePaths[0];
-  });
-
-  // items: [{ id, changes }]; cover: ruta de imagen, null para quitarla, undefined para no tocarla.
-  handle('tags:write', async (_e, { items, cover, label }) => {
-    const resolved = items.map((it) => ({ id: it.id, path: byId.get(it.id), changes: it.changes })).filter((it) => it.path);
-    await freeFiles(resolved.map((r) => r.path));
-    // Estado previo para poder deshacer (si falla, se escribe igual pero se avisa).
-    let undoId = null;
-    try {
-      undoId = await tagUndo.capture(resolved, cover !== undefined, label || `Etiquetas de ${resolved.length === 1 ? '1 archivo' : `${resolved.length} archivos`}`);
-    } catch (e) {
-      log.warn('No se pudo guardar el estado para deshacer', e);
-    }
-    markWritten(resolved.map((r) => r.path));
-    const res = writeMany(resolved, cover, (p) => send('task:progress', { label: 'Guardando etiquetas', ...p }));
-    const delta = await library.refresh(res.ok, { coverChanged: cover !== undefined });
-    if (cover !== undefined) await Promise.all([...new Set(delta.upserts.map((t) => t.coverId).filter(Boolean))].map((id) => thumbs.ensure(id).catch(() => null)));
-    pushDelta(delta);
-    for (const f of res.failed) log.warn('No se pudo guardar etiquetas', f.path, f.error);
-    if (undoId) broadcast('tags:history', tagUndo.history());
-    return { ...res, undoId };
-  });
-
-  ipcMain.handle('tags:history', () => tagUndo.history());
-  handle('tags:undo', async (_e, id) => {
-    const res = await tagUndo.undo(
-      id,
-      (tid, p) => byId.get(tid) || (fs.existsSync(p) ? p : null),
-      async (paths) => {
-        await freeFiles(paths);
-        markWritten(paths);
-      }
-    );
-    const delta = await library.refresh(res.ok, { coverChanged: true });
-    await Promise.all([...new Set(delta.upserts.map((t) => t.coverId).filter(Boolean))].map((cid) => thumbs.ensure(cid).catch(() => null)));
-    pushDelta(delta);
-    broadcast('tags:history', tagUndo.history());
-    return { restored: res.ok.length, failed: res.failed, missing: res.missing };
-  });
-
-  // mode "folders": solo carpetas "Artista del álbum - Álbum"; mode "pattern": patrón completo.
-  const makePlan = ({ mode, pattern, ids, renameFiles }) => {
-    if (mode === 'pattern') return { moves: plan(tracksByIds(ids), pattern, rootOfFactory()), skipped: [] };
-    return planFolders(tracksByIds(ids), rootOfFactory(), { renameFiles, allTracks: library.snapshot(), exists: (p) => fs.existsSync(p) });
-  };
-
-  ipcMain.handle('organize:plan', (_e, opts) => {
-    const { moves, skipped } = makePlan(opts);
-    const rows = moves
-      .map((m) => ({ from: m.from, to: m.to, fromRel: path.relative(m.root, m.from), toRel: path.relative(m.root, m.to), isDir: m.kind === 'dir', count: m.tracks?.length || 1 }))
-      .sort((a, b) => b.isDir - a.isDir || a.toRel.localeCompare(b.toRel, 'es', { numeric: true }));
-    return { rows, files: moves.reduce((n, m) => n + (m.tracks?.length || 1), 0), skipped: skipped.length };
-  });
-
-  handle('organize:apply', async (_e, opts) => {
-    const { moves } = makePlan(opts);
-    stopWatcher();
-    await freeFiles(null);
-    try {
-      const res = await organizer.apply(moves, { moveSidecars: settings.data.moveSidecars }, (p) => send('task:progress', { label: 'Organizando archivos', ...p }));
-      pushDelta(await library.movePaths(res.moved));
-      for (const f of res.failed) log.warn('No se pudo mover', f.from, f.error);
-      return { moved: res.moved.length, failed: res.failed, undoId: res.undoId };
-    } finally {
-      startWatcher();
-    }
-  });
-
-  ipcMain.handle('organize:history', () => organizer.history());
-
-  handle('organize:undo', async (_e, id) => {
-    stopWatcher();
-    await freeFiles(null);
-    try {
-      const res = await organizer.undo(id);
-      pushDelta(await library.movePaths(res.reverted));
-      return { reverted: res.reverted.length, failed: res.failed };
-    } finally {
-      startWatcher();
-    }
-  });
-
   // --- Estado del reproductor: la ventana principal lo publica y las demás lo reciben.
   ipcMain.on('player:state', (_e, state) => {
     const prev = lastState;
@@ -752,185 +654,6 @@ function registerIpc() {
   ipcMain.handle('plays:add', (_e, id) => {
     plays.add(id);
     send('plays:changed', plays.data);
-  });
-
-  // --- Duplicados
-  ipcMain.handle('dupes:find', async (_e, { mode, ids }) => {
-    if (dupesJob) dupesJob.cancelled = true;
-    const job = { cancelled: false };
-    dupesJob = job;
-    const all = library.snapshot();
-    const tracks = ids?.length ? all.filter((t) => ids.includes(t.id)) : all;
-    const progress = (p) => send('dupes:progress', { mode, ...p });
-    let groups = [];
-    let errors = [];
-    if (mode === 'tags') groups = byTags(tracks);
-    else if (mode === 'hash') groups = await byHash(tracks, progress);
-    else {
-      const res = await byAudio(tracks, (t) => fpCache.get(t), progress, () => job.cancelled);
-      if (res.cancelled) return { cancelled: true };
-      groups = res.groups;
-      errors = res.errors;
-    }
-    if (dupesJob === job) dupesJob = null;
-    const byIdMap = new Map(all.map((t) => [t.id, t]));
-    return {
-      errors,
-      groups: groups
-        .map((g) => {
-          const ts = g.map((id) => byIdMap.get(id)).sort((a, b) => quality(b) - quality(a));
-          return { ids: ts.map((t) => t.id), keep: ts[0].id };
-        })
-        .sort((a, b) => (byIdMap.get(a.keep).artist || '').localeCompare(byIdMap.get(b.keep).artist || ''))
-    };
-  });
-  ipcMain.handle('dupes:cancel', () => {
-    if (dupesJob) dupesJob.cancelled = true;
-  });
-
-  // Envía archivos a la papelera de Windows (se pueden recuperar desde ahí).
-  // `merge` indica a qué pista pasan las reproducciones de cada archivo borrado.
-  handle('files:trash', async (_e, { ids, merge = {} }) => {
-    const ok = [];
-    const failed = [];
-    await freeFiles(ids.map((id) => byId.get(id)).filter(Boolean));
-    for (const id of ids) {
-      const p = byId.get(id);
-      if (!p) continue;
-      try {
-        markWritten([p]);
-        await shell.trashItem(p);
-        ok.push(p);
-        if (merge[id]) plays.merge(id, merge[id]);
-      } catch (e) {
-        failed.push({ path: p, error: String(e.message || e) });
-      }
-    }
-    pushDelta(await library.refresh(ok));
-    send('plays:changed', plays.data);
-    return { trashed: ok.length, failed };
-  });
-
-  // --- Autocompletar datos de álbumes
-  ipcMain.handle('autofill:start', async (_e, { onlyIds } = {}) => {
-    if (autofillJob) autofillJob.cancelled = true;
-    const job = { cancelled: false };
-    autofillJob = job;
-    const albums = groupForAutofill(library.snapshot())
-      .map((a) => ({ ...a, missing: missingOf(a) }))
-      .filter((a) => a.missing.length && (!onlyIds || onlyIds.includes(a.id)));
-    const list = albums.map((a) => ({ id: a.id, title: a.title, artist: a.artist, dir: a.dir, coverId: a.coverId, missing: a.missing, tracks: a.tracks.length }));
-    proposals.clear();
-    // 1) Lo que se puede deducir sin internet sale de inmediato, para todos los álbumes.
-    const locals = albums.map((a) => proposeLocal(a));
-    for (const p of locals) proposals.set(p.id, p);
-    // 2) Solo se consulta MusicBrainz para los que necesitan algo que no se puede deducir.
-    const remote = albums.filter((a, i) => locals[i].remote === 'pending');
-    send('autofill:results', locals);
-    (async () => {
-      let done = 0;
-      let errors = 0;
-      send('autofill:progress', { done: 0, total: remote.length, running: remote.length > 0 });
-      for (const a of remote) {
-        if (job.cancelled) break;
-        const p = await proposeFor(a, mb);
-        if (p.error) {
-          errors++;
-          if (errors <= 3) log.warn('Autocompletar:', a.title, p.error);
-        }
-        proposals.set(a.id, p);
-        done++;
-        send('autofill:result', p);
-        send('autofill:progress', { done, total: remote.length, running: true });
-        if (done % 10 === 0) mb.saveCache().catch(() => {});
-      }
-      await mb.saveCache().catch(() => {});
-      send('autofill:progress', { done, total: remote.length, running: false, cancelled: job.cancelled });
-      if (autofillJob === job) autofillJob = null;
-    })().catch((e) => log.error('autocompletar', e));
-    return list;
-  });
-
-  ipcMain.handle('autofill:cancel', () => {
-    if (autofillJob) autofillJob.cancelled = true;
-  });
-
-  // Elegir otro resultado de MusicBrainz para un álbum.
-  ipcMain.handle('autofill:candidate', async (_e, { id, releaseId }) => {
-    const a = groupForAutofill(library.snapshot()).find((x) => x.id === id);
-    if (!a) return null;
-    const p = await proposeFor(a, mb, { releaseId });
-    proposals.set(id, p);
-    return p;
-  });
-
-  // Aplica lo aprobado. items: [{ id: álbum, keys: [campos elegidos] }]
-  handle('autofill:apply', async (_e, items) => {
-    const byIdMap = new Map(library.snapshot().map((t) => [t.id, t]));
-    const undo = { at: new Date().toISOString(), albums: 0, items: [], covers: [] };
-    const okPaths = [];
-    const failed = [];
-    let coverChanged = false;
-    for (const { id, keys } of items) {
-      const p = proposals.get(id);
-      if (!p) continue;
-      const changes = changesFor(p, byIdMap, keys);
-      let coverFile;
-      if (keys.includes('cover') && p.cover) {
-        try {
-          const res = await net.fetch(p.cover.downloadUrl, { headers: { 'User-Agent': 'Surco/0.4' } });
-          if (!res.ok) throw new Error(`Cover Art Archive respondió ${res.status}`);
-          coverFile = path.join(app.getPath('temp'), `surco-cover-${Date.now()}.jpg`);
-          await fs.promises.writeFile(coverFile, Buffer.from(await res.arrayBuffer()));
-        } catch (e) {
-          failed.push({ path: p.dir, error: `Carátula: ${e.message || e}` });
-        }
-      }
-      // Pistas a escribir: las que tienen cambios y, si hay carátula nueva, todas las del álbum.
-      const targets = new Map(changes.map((c) => [c.id, c]));
-      if (coverFile) for (const tid of p.trackIds) if (!targets.has(tid) && byIdMap.get(tid)) targets.set(tid, { id: tid, path: byIdMap.get(tid).path, changes: {}, before: {} });
-      const writes = [...targets.values()];
-      if (!writes.length) continue;
-      await freeFiles(writes.map((w) => w.path));
-      markWritten(writes.map((w) => w.path));
-      const res = writeMany(writes.map((w) => ({ path: w.path, changes: w.changes })), coverFile, (pr) => send('task:progress', { label: 'Completando datos', ...pr }));
-      okPaths.push(...res.ok);
-      failed.push(...res.failed);
-      const okSet = new Set(res.ok);
-      for (const w of writes) if (okSet.has(w.path)) undo.items.push({ path: w.path, before: w.before, coverAdded: !!coverFile });
-      if (coverFile) {
-        coverChanged = true;
-        fs.promises.rm(coverFile, { force: true }).catch(() => {});
-      }
-      undo.albums++;
-      proposals.delete(id);
-    }
-    let undoId = null;
-    if (undo.items.length) undoId = await saveUndo(path.join(app.getPath('userData'), 'autofill-undo'), undo);
-    const delta = await library.refresh(okPaths, { coverChanged });
-    if (coverChanged) await Promise.all([...new Set(delta.upserts.map((t) => t.coverId).filter(Boolean))].map((cid) => thumbs.ensure(cid).catch(() => null)));
-    pushDelta(delta);
-    for (const f of failed) log.warn('Autocompletar no pudo escribir', f.path, f.error);
-    return { tracks: okPaths.length, albums: undo.albums, failed, undoId };
-  });
-
-  ipcMain.handle('autofill:history', () => listUndo(path.join(app.getPath('userData'), 'autofill-undo')));
-
-  handle('autofill:undo', async (_e, id) => {
-    const file = path.join(app.getPath('userData'), 'autofill-undo', `${id}.json`);
-    const data = await readJsonSafe(file, null);
-    if (!data.data) throw new Error('No se encontró esa operación.');
-    const items = data.data.items;
-    await freeFiles(items.map((i) => i.path));
-    markWritten(items.map((i) => i.path));
-    const res = writeMany(items.filter((i) => Object.keys(i.before).length).map((i) => ({ path: i.path, changes: i.before })), undefined);
-    // Las carátulas agregadas se quitan.
-    const coverItems = items.filter((i) => i.coverAdded).map((i) => ({ path: i.path, changes: {} }));
-    const res2 = coverItems.length ? writeMany(coverItems, null) : { ok: [], failed: [] };
-    await fs.promises.rm(file, { force: true });
-    const delta = await library.refresh([...new Set([...res.ok, ...res2.ok])], { coverChanged: coverItems.length > 0 });
-    pushDelta(delta);
-    return { reverted: delta.upserts.length, failed: [...res.failed, ...res2.failed] };
   });
 
   // --- Respaldo y diagnóstico
@@ -1317,15 +1040,11 @@ app.whenReady().then(async () => {
   log.info(`Biblioteca en caché: ${library.tracks.size} pistas (${Math.round(process.uptime() * 1000)} ms desde el inicio)`);
   thumbs = new Thumbs(path.join(dataDir, 'thumbs'), library);
   reindex();
-  organizer = new Organizer(dataDir);
-  tagUndo = await new TagUndo(path.join(dataDir, 'tag-undo')).load();
   plays = new Plays(path.join(dataDir, 'plays.json'));
   await plays.load();
   playlists = await new Playlists(path.join(dataDir, 'playlists.json')).load();
   session = (await readJsonSafe(sessionFile(), null)).data;
   dailyBackup(['library.json', 'plays.json', 'settings.json', 'playlists.json'].map((f) => path.join(dataDir, f)), backupsDir).catch((e) => log.warn('respaldo diario', e));
-  fpCache = new FingerprintCache(path.join(dataDir, 'fingerprints'));
-  mb = new MusicBrainz({ fetchImpl: (url, opts) => net.fetch(url, opts), cacheFile: path.join(dataDir, 'musicbrainz-cache.json') });
   transcoder = new Transcoder(path.join(app.getPath('temp'), 'surco-transcode'));
   registerProtocol();
   registerIpc();

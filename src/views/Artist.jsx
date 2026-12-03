@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import Cover from '../components/Cover.jsx';
 import { Back, Play, Shuffle } from '../icons.jsx';
 import { artistKey, fmtBytes, fmtLong, fmtTime, groupAlbums, nf } from '../util.js';
@@ -14,9 +14,7 @@ const initials = (name) =>
     .map((w) => w[0].toUpperCase())
     .join('');
 
-export default function Artist({ name, tracks, plays, player, back, openAlbum, editTracks, writeTags }) {
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState(null);
+export default function Artist({ name, tracks, plays, player, back, openAlbum }) {
   const key = artistKey(name);
 
   const mine = useMemo(() => tracks.filter((t) => t.artist === name || t.albumArtist === name), [tracks, name]);
@@ -53,23 +51,6 @@ export default function Artist({ name, tracks, plays, player, back, openAlbum, e
   const duration = mine.reduce((s, t) => s + (t.duration || 0), 0);
   const bytes = mine.reduce((s, t) => s + (t.size || 0), 0);
 
-  const unify = async () => {
-    setBusy(true);
-    setMsg(null);
-    const variantNames = new Set(variants.map((v) => v.name));
-    const byId = new Map(tracks.map((t) => [t.id, t]));
-    const items = [...new Set(variants.flatMap((v) => v.ids))].map((id) => {
-      const t = byId.get(id);
-      const changes = {};
-      if (variantNames.has(t.artist)) changes.artist = name;
-      if (variantNames.has(t.albumArtist)) changes.albumArtist = name;
-      return { id, changes };
-    });
-    const res = await writeTags(items);
-    setBusy(false);
-    setMsg(res.failed.length ? `${res.ok.length} corregidas, ${res.failed.length} con error.` : `Listo: ${res.ok.length} ${res.ok.length === 1 ? "pista ahora dice" : "pistas ahora dicen"} «${name}».`);
-  };
-
   if (!mine.length) {
     return (
       <>
@@ -93,7 +74,6 @@ export default function Artist({ name, tracks, plays, player, back, openAlbum, e
           <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
             <button className="btn solid" onClick={() => player.playList(allIds, 0)}><Play size={16} /> Reproducir</button>
             <button className="btn" onClick={() => { player.setShuffle(true); player.playList(allIds, Math.floor(Math.random() * allIds.length)); }}><Shuffle /> Aleatorio</button>
-            <button className="btn" onClick={() => editTracks(mine.map((t) => t.id))}>Editar todas sus pistas</button>
           </div>
         </div>
       </div>
@@ -129,13 +109,7 @@ export default function Artist({ name, tracks, plays, player, back, openAlbum, e
               {variants.length ? variants.map((v) => `«${v.name}»`).join(', ') : 'ninguna'}
             </span>
           </div>
-          {variants.length > 0 && (
-            <button className="btn small" disabled={busy} onClick={unify}>
-              {busy ? 'Corrigiendo…' : (() => { const n = new Set(variants.flatMap((v) => v.ids)).size; return `Unificar como «${name}» (${nf.format(n)} ${n === 1 ? 'pista' : 'pistas'})`; })()}
-            </button>
-          )}
-          {incomplete.length > 0 && <button className="btn small" onClick={() => editTracks(incomplete.map((t) => t.id))}>Completar datos de {nf.format(incomplete.length)} {incomplete.length === 1 ? 'pista' : 'pistas'}</button>}
-          {msg && <span className="note" role="status">{msg}</span>}
+          {incomplete.length > 0 && <span className="note">{nf.format(incomplete.length)} {incomplete.length === 1 ? 'pista con datos faltantes' : 'pistas con datos faltantes'}: corrígelas en Mp3tag.</span>}
         </section>
       </div>
 

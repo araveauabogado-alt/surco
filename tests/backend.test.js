@@ -5,8 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Library } from '../electron/library.js';
-import { writeMany } from '../electron/tags.js';
-import { Organizer, plan, renderPattern, sanitize } from '../electron/organize.js';
+import { writeMany } from './helpers/tags.js';
 
 const ff = (args) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args]);
 
@@ -34,7 +33,7 @@ async function fixtures() {
   return { base, music, data };
 }
 
-test('escaneo, edición masiva, organización y deshacer', async () => {
+test('escaneo y relectura tras editar etiquetas por fuera (como Mp3tag)', async () => {
   const { music, data } = await fixtures();
   const lib = new Library(data);
   await lib.load();
@@ -53,7 +52,7 @@ test('escaneo, edición masiva, organización y deshacer', async () => {
   const again = await lib.scan([music]);
   assert.equal(again.changed, 0);
 
-  // Edición masiva: año y género a los dos FLAC, más carátula nueva.
+  // Etiquetas cambiadas por otro programa: Surco las relee.
   const flacs = tracks.filter((t) => t.path.endsWith('.flac'));
   const w = writeMany(flacs.map((t) => ({ path: t.path, changes: { year: '2019', genre: 'Indie', albumArtist: 'Los Faros del Sur' } })), undefined);
   assert.equal(w.failed.length, 0, JSON.stringify(w.failed));
@@ -72,42 +71,7 @@ test('escaneo, edición masiva, organización y deshacer', async () => {
   assert.equal(mp3b.artist, '');
   assert.equal(after.find((t) => t.title === 'Marea baja').format, 'FLAC 24/96', 'el audio no se toca');
 
-  // Patrón y saneamiento para Windows.
-  assert.equal(sanitize('AC/DC: Tributo.'), 'AC_DC_ Tributo');
-  assert.equal(sanitize('con'), '_con');
-  assert.equal(renderPattern('{artista}/{año} - {album}/{n} {titulo}', { path: 'x.flac', artist: 'A', year: 2001, album: 'B', trackNo: 3, title: 'C?' }), path.join('A', '2001 - B', '03 C_.flac'));
-
-  // Organizar.
-  const rootOf = (p) => lib.rootOf(p, [music]);
-  const pattern = '{artista_album}/{año} - {album}/{n} {titulo}';
-  const moves = plan(lib.snapshot(), pattern, rootOf);
-  assert.equal(moves.length, 4);
-  const org = new Organizer(data);
-  const applied = await org.apply(moves, { moveSidecars: true });
-  assert.equal(applied.failed.length, 0, JSON.stringify(applied.failed));
-  await lib.movePaths(applied.moved);
-  const target = path.join(music, 'Los Faros del Sur', '2019 - Costa interior');
-  const names = (await fs.readdir(target)).sort();
-  assert.deepEqual(names, ['01 Marea baja.flac', '02 Faro apagado.flac', 'folder.jpg']);
-  await assert.rejects(fs.access(path.join(music, 'descargas')), 'carpeta vacía eliminada');
-  assert.ok((await fs.readdir(path.join(music, 'Artista desconocido', '2015 - Sal y cobre'))).includes('03 Cobre (remaster).mp3'));
-  // notas.txt se fue con la última pista de rips
-  const rest = await fs.readdir(path.join(music, 'Club Atacama', 'Sin año - Ruido blanco')).catch(() => []);
-  const rest2 = await fs.readdir(path.join(music, 'Artista desconocido', '2015 - Sal y cobre'));
-  assert.ok([...rest, ...rest2].includes('notas.txt'));
-  // Reorganizar con el mismo patrón no mueve nada.
-  assert.equal(plan(lib.snapshot(), pattern, rootOf).length, 0);
-
-  // Deshacer.
-  const hist = await org.history();
-  assert.equal(hist[0].count, 4);
-  const undone = await org.undo(hist[0].id);
-  assert.equal(undone.failed.length, 0, JSON.stringify(undone.failed));
-  await lib.movePaths(undone.reverted);
-  assert.ok((await fs.readdir(path.join(music, 'descargas', 'faros'))).includes('01 track.flac'));
-  assert.ok((await fs.readdir(path.join(music, 'rips'))).includes('notas.txt'));
-  await assert.rejects(fs.access(path.join(music, 'Los Faros del Sur')));
   const final = await lib.scan([music]);
   assert.equal(final.total, 4);
-  assert.equal(final.changed, 0, 'la caché sigue válida tras mover y deshacer');
+  assert.equal(final.changed, 0, 'la caché sigue válida');
 });
