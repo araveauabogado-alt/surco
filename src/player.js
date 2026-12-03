@@ -85,6 +85,10 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
     engine.ready.then(() => engine.setEq(settings.eq));
   }, [settings.eq, engine]);
 
+  useEffect(() => {
+    engine.ready.then(() => engine.setCrossfade(settings.crossfade || 0));
+  }, [settings.crossfade, engine]);
+
   // Mantiene preparada la pista siguiente (para el empalme sin silencio).
   useEffect(() => {
     const n = nextIndex(queue, index, repeat);

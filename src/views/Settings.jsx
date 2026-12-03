@@ -118,6 +118,13 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
           ))}
         </div>
         <span className="note">Usa las etiquetas REPLAYGAIN de tus archivos para igualar el volumen entre pistas o álbumes.</span>
+        <div className="chips" style={{ alignItems: 'center', marginTop: 12 }}>
+          <span className="dim">Fundido entre temas:</span>
+          {[[0, 'Apagado'], [2, '2 s'], [4, '4 s'], [6, '6 s'], [8, '8 s'], [10, '10 s']].map(([k, l]) => (
+            <button key={k} className={`chip ${(settings.crossfade || 0) === k ? 'on' : ''}`} onClick={() => saveSettings({ crossfade: k })}>{l}</button>
+          ))}
+        </div>
+        <span className="note">Mezcla el final de una canción con el comienzo de la siguiente. Nunca se aplica entre pistas seguidas del mismo álbum, que siguen sonando sin corte.</span>
         <Toggle label="Continuar donde quedó" hint="Al abrir Surco (también tras un cierre inesperado) vuelve la última cola, en pausa en la misma posición." on={settings.resumeSession !== false} set={(v) => saveSettings({ resumeSession: v })} />
       </section>
 

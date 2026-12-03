@@ -4,6 +4,7 @@
 // decodifica antes de que termine la actual y se pone a continuación, muestra tras
 // muestra, así que no hay corte entre canciones.
 import { EQ_FREQS } from './eq.js';
+import { albumKey } from './util.js';
 
 const WORKLET = `
 class SurcoPcm extends AudioWorkletProcessor {
@@ -78,6 +79,33 @@ registerProcessor('surco-pcm', SurcoPcm);
 
 const AHEAD_SECONDS = 6; // cuánto audio se mantiene decodificado por delante
 
+// Fundido entre temas: se retienen los últimos segundos de la pista actual (sin enviarlos
+// a la ventana de audio) y, cuando llega el comienzo de la siguiente, se mezclan ambos con
+// curvas de igual potencia. El tramo mezclado ya cuenta como la pista siguiente, así que
+// la interfaz cambia de canción al empezar el fundido. Entre pistas seguidas del mismo
+// álbum no se funde: siguen sonando sin corte.
+function mixFade(tail, head) {
+  const n = tail.length >> 1;
+  const out = new Float32Array(Math.max(tail.length, head.length));
+  out.set(head);
+  for (let k = 0; k < n; k++) {
+    const x = (k + 0.5) / n;
+    const go = Math.cos(x * Math.PI / 2), gi = Math.sin(x * Math.PI / 2);
+    const j = k * 2;
+    const hl = j < head.length ? head[j] : 0, hr = j + 1 < head.length ? head[j + 1] : 0;
+    out[j] = tail[j] * go + hl * gi;
+    out[j + 1] = tail[j + 1] * go + hr * gi;
+  }
+  return out;
+}
+const concat = (parts) => {
+  const len = parts.reduce((a, p) => a + p.length, 0);
+  const out = new Float32Array(len);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+};
+
 export class Engine {
   constructor(api, events) {
     this.api = api;
@@ -88,6 +116,7 @@ export class Engine {
     this.wantNext = null;
     this.buffered = 0;
     this.paused = true;
+    this.fadeSec = 0;
     this.ready = this.init();
   }
 
@@ -138,12 +167,19 @@ export class Engine {
     if (m.type === 'pcm') {
       this.failStreak = 0;
       s.received += m.buf.byteLength / 8;
-      this.node.port.postMessage({ type: 'pcm', gen: m.gen, buf: m.buf }, [m.buf]);
+      if (s === this.cur && this.fadeSec > 0 && !s.ended) return this.holdTail(s, new Float32Array(m.buf));
+      if (s === this.next && this.cur?.tail?.closed) return this.takeHead(s, new Float32Array(m.buf));
+      this.post(m.gen, m.buf);
     } else if (m.type === 'end') {
       s.ended = true;
-      this.node.port.postMessage({ type: 'end', gen: m.gen });
-      if (s === this.cur) this.openNext();
+      if (s === this.cur) {
+        this.closeTail(s);
+        this.openNext();
+      } else if (s === this.next && this.cur?.tail?.closed) this.takeHead(s, null, true);
+      else this.node.port.postMessage({ type: 'end', gen: m.gen });
     } else if (m.type === 'error') {
+      if (s === this.next && this.cur?.tail?.closed) this.releaseTail();
+      if (s === this.cur) this.releaseTail(true);
       // Un archivo que no se puede decodificar se trata como una pista vacía: se salta
       // y la cola sigue. Tres fallos seguidos (p. ej. falta ffmpeg) detienen todo.
       this.failStreak = (this.failStreak || 0) + 1;
@@ -152,6 +188,87 @@ export class Engine {
       s.ended = true;
       this.node.port.postMessage({ type: 'end', gen: m.gen });
       if (s === this.cur) this.openNext();
+    }
+  }
+
+  post(gen, buf) {
+    this.node.port.postMessage({ type: 'pcm', gen, buf }, [buf]);
+  }
+
+  // Retiene en `cur.tail` los últimos segundos de la pista; lo que sobra se envía.
+  holdTail(s, data) {
+    const t = s.tail || (s.tail = { parts: [], frames: 0, closed: false });
+    t.parts.push(data);
+    t.frames += data.length / 2;
+    const keep = Math.round(this.fadeSec * this.rate);
+    while (t.parts.length > 1 && t.frames - t.parts[0].length / 2 >= keep) {
+      const p = t.parts.shift();
+      t.frames -= p.length / 2;
+      this.post(s.gen, p.buffer);
+    }
+  }
+
+  // La pista actual terminó de decodificarse: si corresponde fundir con la siguiente,
+  // queda retenido justo el tramo del fundido; si no, se envía todo y su fin.
+  closeTail(s) {
+    const t = s.tail;
+    if (!t) return this.node.port.postMessage({ type: 'end', gen: s.gen });
+    const fade = this.fadeWith(s.track, this.wantNext);
+    if (!fade) return this.releaseTail(true);
+    const keep = Math.min(t.frames, fade) * 2;
+    const all = concat(t.parts);
+    if (all.length > keep) this.post(s.gen, all.slice(0, all.length - keep).buffer);
+    t.parts = [all.slice(all.length - keep)];
+    t.frames = keep / 2;
+    t.closed = true;
+    t.head = [];
+    t.headFrames = 0;
+  }
+
+  // Envía lo retenido sin mezclar (no hay siguiente, falló o cambió).
+  releaseTail(withEnd = true) {
+    const s = this.cur;
+    const t = s?.tail;
+    if (!t) return;
+    s.tail = null;
+    for (const p of t.parts) this.post(s.gen, p.buffer);
+    if (withEnd && (t.closed || s.ended)) this.node.port.postMessage({ type: 'end', gen: s.gen });
+    if (t.head?.length) for (const p of t.head) this.post(this.next.gen, p.buffer);
+  }
+
+  // Comienzo de la siguiente: se junta hasta cubrir el fundido y se mezcla.
+  takeHead(n, data, ended = false) {
+    const s = this.cur;
+    const t = s.tail;
+    if (data) {
+      t.head.push(data);
+      t.headFrames += data.length / 2;
+    }
+    if (t.headFrames < t.frames && !ended) return;
+    const head = concat(t.head);
+    const tail = t.parts[0];
+    s.tail = null;
+    this.node.port.postMessage({ type: 'end', gen: s.gen });
+    const mixed = mixFade(tail, head.subarray(0, Math.min(head.length, tail.length)));
+    this.post(n.gen, mixed.buffer);
+    if (head.length > tail.length) this.post(n.gen, head.slice(tail.length).buffer);
+    if (ended) this.node.port.postMessage({ type: 'end', gen: n.gen });
+  }
+
+  // Cuadros de fundido entre dos pistas (0: sin fundido).
+  fadeWith(a, b) {
+    if (!(this.fadeSec > 0) || !a || !b) return 0;
+    if (albumKey(a) === albumKey(b)) return 0;
+    return Math.round(this.fadeSec * this.rate);
+  }
+
+  setCrossfade(sec) {
+    this.fadeSec = Math.max(0, Math.min(12, Number(sec) || 0));
+    // Al apagarlo a mitad de una pista, lo retenido sale ya, en orden.
+    const t = this.cur?.tail;
+    if (!this.fadeSec && t && !t.closed) {
+      this.cur.tail = null;
+      for (const p of t.parts) this.post(this.cur.gen, p.buffer);
     }
   }
 
@@ -203,7 +320,7 @@ export class Engine {
 
   // Pide más audio cuando lo que queda en cola baja de unos segundos.
   refill() {
-    const target = AHEAD_SECONDS * this.rate;
+    const target = (AHEAD_SECONDS + this.fadeSec) * this.rate;
     const s = this.cur && !this.cur.ended ? this.cur : this.next && this.next.opened && !this.next.ended ? this.next : null;
     if (!s) return;
     const inflight = s.requested - s.received;
@@ -270,6 +387,14 @@ export class Engine {
     const same = (a, b) => (a && b ? a.id === b.id : a === b);
     if (same(this.wantNext, track) && (!this.next || same(this.next.track, track))) return;
     this.wantNext = track || null;
+    const t = this.cur?.tail;
+    if (t?.closed && !(this.next && same(this.next.track, track))) {
+      // Cambió la siguiente durante el fundido: se descarta lo recibido de la anterior y
+      // se decide de nuevo si corresponde fundir.
+      t.head = [];
+      t.headFrames = 0;
+      if (!this.fadeWith(this.cur.track, this.wantNext)) this.releaseTail(true);
+    }
     if (this.next && !same(this.next.track, track)) {
       if (!this.next.ended) this.port.postMessage({ type: 'close', gen: this.next.gen });
       this.node.port.postMessage({ type: 'drop', gen: this.next.gen });

@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // Chromium no reproduce ALAC, WMA, APE ni WavPack. Esas pistas se convierten una
 // vez a FLAC (sin pérdida) en una caché local y se sirven desde ahí.
@@ -9,13 +10,16 @@ const NEEDS = new Set(['ALAC', 'WMA', 'APE', 'WV', 'WAVPACK', 'MONKEY', 'TTA']);
 const EXT_NEEDS = new Set(['.wma', '.ape', '.wv', '.tta']);
 const KEEP = 40; // pistas convertidas que se conservan en caché
 
-// ffmpeg viene como dependencia opcional (se descarga desde npm). Si no se pudo
-// instalar, se usa el ffmpeg del sistema si existe; sin él, solo esos formatos fallan.
+// ffmpeg propio, solo de audio (scripts/ffmpeg/build.sh): instalado, va en
+// resources/ffmpeg; en desarrollo se busca en vendor/ y, si no está, el del sistema.
 function findFfmpeg() {
-  try {
-    const p = createRequire(import.meta.url)('@ffmpeg-installer/ffmpeg').path;
-    if (p) return p.replace('app.asar', 'app.asar.unpacked');
-  } catch {}
+  const exe = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    process.resourcesPath && path.join(process.resourcesPath, 'ffmpeg', exe),
+    path.join(here, '..', 'vendor', 'ffmpeg', `${process.platform}-${process.arch}`, exe)
+  ].filter(Boolean);
+  for (const c of candidates) if (existsSync(c)) return c;
   return 'ffmpeg';
 }
 export const ffmpegPath = findFfmpeg();

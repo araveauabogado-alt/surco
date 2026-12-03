@@ -1,5 +1,9 @@
 # Cambios de Surco
 
+## 0.12.0 — 2026-12-03
+- **Instalación más liviana:** Surco trae su propio ffmpeg, solo de audio (FFmpeg 7.1, ~2,5 MB en lugar de ~64 MB). Decodifica los mismos formatos (MP3, FLAC, AAC/ALAC, Ogg/Opus, WAV, AIFF, WMA, APE, WavPack, TTA, DSD, Musepack) y se reconstruye con `scripts/ffmpeg/build.sh`.
+- **Fundido entre temas** (Ajustes › Reproducción): apagado por omisión; 2 a 10 s. Mezcla el final de una canción con el comienzo de la siguiente con curvas de igual potencia. Nunca funde pistas seguidas del mismo álbum (siguen sin corte). La interfaz cambia de canción al empezar el fundido.
+
 ## 0.11.2 — 2026-12-03
 - **Carátulas cambiadas por fuera:** si Mp3tag cambia la imagen incrustada, o se agrega o reemplaza `cover.jpg`/`folder.jpg` (u otra imagen) en la carpeta del álbum, Surco toma la nueva al instante (antes se quedaba con la primera que había guardado). La primera vez relee la biblioteca en segundo plano para corregir las carátulas ya cambiadas.
 
