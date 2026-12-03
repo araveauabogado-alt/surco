@@ -1,5 +1,8 @@
 # Cambios de Surco
 
+## 0.11.2 — 2026-12-03
+- **Carátulas cambiadas por fuera:** si Mp3tag cambia la imagen incrustada, o se agrega o reemplaza `cover.jpg`/`folder.jpg` (u otra imagen) en la carpeta del álbum, Surco toma la nueva al instante (antes se quedaba con la primera que había guardado). La primera vez relee la biblioteca en segundo plano para corregir las carátulas ya cambiadas.
+
 ## 0.11.1 — 2026-12-03
 Revisión general tras quitar las herramientas de edición (estabilidad y rapidez):
 - **En pausa, Surco suelta el archivo a los 3 s** (y también al abrir con la cola restaurada). Así Mp3tag y Bulk Rename Utility pueden guardar o renombrar la pista pausada; al reanudar se vuelve a abrir en el mismo punto.

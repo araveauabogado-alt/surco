@@ -177,7 +177,7 @@ export class Library {
   }
 
   // Vuelve a leer archivos concretos. Devuelve lo que cambió para avisar solo eso a la interfaz.
-  async refresh(paths, { coverChanged = false } = {}) {
+  async refresh(paths) {
     const upserts = [];
     const removes = [];
     for (const p of paths) {
@@ -185,12 +185,6 @@ export class Library {
       try {
         const stat = await fs.stat(p);
         if (!isAudio(p)) continue;
-        // Si la edición cambió la carátula, se descarta la caché de ese álbum para extraer la nueva.
-        if (coverChanged && old?.coverId && this.covers[old.coverId]?.startsWith(this.coverDir)) {
-          await fs.rm(this.covers[old.coverId], { force: true });
-          delete this.covers[old.coverId];
-          delete this.coverColor[old.coverId];
-        }
         const t = await readTrack(p, stat, old?.id, this.ctx());
         this.tracks.set(p, t);
         upserts.push(t);
@@ -251,6 +245,14 @@ export class Library {
 
   snapshot() {
     return [...this.tracks.values()];
+  }
+
+  // Pistas de una carpeta (para releerlas cuando cambia su imagen de carátula).
+  pathsInDir(dir) {
+    const d = path.resolve(dir).toLowerCase();
+    const out = [];
+    for (const p of this.tracks.keys()) if (path.dirname(path.resolve(p)).toLowerCase() === d) out.push(p);
+    return out;
   }
 
   coverPath(id) {

@@ -19,7 +19,7 @@ export const isAudio = (p) => AUDIO_EXT.has(path.extname(p).toLowerCase());
 export const VARIOUS = 'Varios artistas';
 // Versión de lectura: las pistas leídas con una versión anterior se vuelven a leer
 // en el próximo escaneo (sin vaciar la biblioteca mientras tanto).
-export const READ_VERSION = 3; // 3: etiquetas de orden (ALBUMSORT, ARTISTSORT, ALBUMARTISTSORT)
+export const READ_VERSION = 4; // 3: etiquetas de orden. 4: revisar carátulas cambiadas por fuera (Mp3tag, cover.jpg)
 
 // Une artistas según la norma: "A", "A & B", "A, B & C".
 export function joinArtists(list) {
@@ -89,6 +89,9 @@ async function exists(p) {
 }
 
 const folderCoverCache = new Map();
+// Al cambiar una imagen de la carpeta (vigilancia) se olvida lo que se sabía de esa carpeta.
+export const forgetFolderCover = (dir) => folderCoverCache.delete(dir);
+export const isImage = (p) => IMG_EXT.includes(path.extname(p).toLowerCase());
 async function findFolderCover(dir) {
   if (folderCoverCache.has(dir)) return folderCoverCache.get(dir);
   let found = null;
@@ -102,8 +105,47 @@ async function findFolderCover(dir) {
   return found;
 }
 
+// Carátula del álbum (una por álbum, en ctx.covers). Se extrae la incrustada o se usa la
+// imagen de la carpeta. Si el archivo se modificó después de guardar la carátula (por
+// ejemplo, Mp3tag cambió la imagen) y la imagen es distinta, se reemplaza y sube la
+// revisión, así la interfaz y las miniaturas toman la nueva.
+async function updateCover(coverId, file, stat, pic, ctx) {
+  const cur = ctx.covers[coverId];
+  const have = cur && (await exists(cur));
+  const rev = ctx.coverRev[coverId] || 0;
+  const newer = stat.mtimeMs > rev;
+  if (pic) {
+    const inCache = have && cur.startsWith(ctx.coverDir);
+    if (have && inCache && !newer) return;
+    if (have && inCache) {
+      try {
+        if (Buffer.compare(await fs.readFile(cur), Buffer.from(pic.data)) === 0) return;
+      } catch {}
+    }
+    const ext = /png/i.test(pic.format) ? '.png' : '.jpg';
+    const out = path.join(ctx.coverDir, coverId + ext);
+    await fs.mkdir(ctx.coverDir, { recursive: true });
+    await fs.writeFile(out, pic.data);
+    if (inCache && cur !== out) await fs.rm(cur, { force: true }).catch(() => {});
+    ctx.covers[coverId] = out;
+    ctx.coverRev[coverId] = Date.now();
+    return;
+  }
+  // Sin imagen incrustada: imagen de la carpeta (cover.jpg, folder.jpg…), salvo que el
+  // álbum ya tenga una incrustada de otra de sus pistas.
+  if (have && cur.startsWith(ctx.coverDir)) return;
+  const folderImg = await findFolderCover(path.dirname(file));
+  if (!folderImg) return;
+  let imgTime = 0;
+  try {
+    imgTime = (await fs.stat(folderImg)).mtimeMs;
+  } catch {}
+  if (have && cur === folderImg && imgTime <= rev) return;
+  ctx.covers[coverId] = folderImg;
+  ctx.coverRev[coverId] = Math.max(Date.now(), rev + 1);
+}
+
 // ctx: { covers: {id: ruta}, coverRev: {id: número}, coverDir }
-// Extrae la carátula incrustada solo si el álbum todavía no tiene una en caché.
 export async function readTrack(file, stat, prevId, ctx) {
   const meta = await parseFile(file, { duration: true, skipCovers: false });
   const c = meta.common;
@@ -141,23 +183,7 @@ export async function readTrack(file, stat, prevId, ctx) {
   t.format = fmtLabel(t);
   t.codecLabel = t.format.split(' ')[0];
   const coverId = sha1(albumKey(t));
-  if (!ctx.covers[coverId] || !(await exists(ctx.covers[coverId]))) {
-    const pic = c.picture && c.picture.length ? c.picture[0] : null;
-    if (pic) {
-      const ext = /png/i.test(pic.format) ? '.png' : '.jpg';
-      const out = path.join(ctx.coverDir, coverId + ext);
-      await fs.mkdir(ctx.coverDir, { recursive: true });
-      await fs.writeFile(out, pic.data);
-      ctx.covers[coverId] = out;
-      ctx.coverRev[coverId] = Date.now();
-    } else {
-      const folderImg = await findFolderCover(path.dirname(file));
-      if (folderImg) {
-        ctx.covers[coverId] = folderImg;
-        ctx.coverRev[coverId] = Date.now();
-      }
-    }
-  }
+  await updateCover(coverId, file, stat, c.picture && c.picture.length ? c.picture[0] : null, ctx);
   t.coverId = ctx.covers[coverId] ? coverId : null;
   return t;
 }

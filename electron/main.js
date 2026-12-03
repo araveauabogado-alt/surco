@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Library, inProcessRunner, isAudio } from './library.js';
+import { forgetFolderCover, isImage } from './reader.js';
 import { Settings, dailyBackup, readJsonSafe, writeJson } from './store.js';
 import { Thumbs } from './thumbs.js';
 import { Logger } from './logger.js';
@@ -349,6 +350,15 @@ function startWatcher() {
     if (!name) return;
     const p = path.join(root, name.toString());
     if (path.basename(p).startsWith('.')) return;
+    if (isImage(p)) {
+      // cover.jpg, folder.jpg u otra imagen de la carpeta: se relee el álbum de esa carpeta
+      // para que tome la carátula nueva.
+      forgetFolderCover(path.dirname(p));
+      for (const t of library.pathsInDir(path.dirname(p))) pending.add(t);
+      clearTimeout(timer);
+      timer = setTimeout(flush, 2000);
+      return;
+    }
     if (!isAudio(p)) {
       // Una carpeta renombrada o movida: se revisa todo con un escaneo incremental.
       if (!path.extname(p)) {
