@@ -133,8 +133,6 @@ export class Engine {
 
   // --- Mensajes del proceso principal (muestras decodificadas)
   fromMain(m) {
-    if (m.type === 'suspend') return this.onSuspend(m.gens);
-    if (m.type === 'resume') return this.onResume();
     const s = m.gen === this.cur?.gen ? this.cur : m.gen === this.next?.gen ? this.next : null;
     if (!s) return; // de una pista que ya se descartó
     if (m.type === 'pcm') {
@@ -164,24 +162,6 @@ export class Engine {
     this.paused = true;
     this.ev.onState(false);
     this.ev.onEnded();
-  }
-
-  // El proceso principal cerró decodificadores para escribir o mover archivos.
-  onSuspend(gens) {
-    if (this.cur && gens.includes(this.cur.gen)) {
-      this.held = { track: this.cur.track, at: this.position(), paused: this.paused };
-      this.stopAll();
-    } else if (this.next && gens.includes(this.next.gen)) {
-      this.node.port.postMessage({ type: 'drop', gen: this.next.gen });
-      this.next = null;
-    }
-  }
-
-  onResume() {
-    const h = this.held;
-    this.held = null;
-    if (h) this.play(h.track, h.at, !h.paused).then(() => this.openNext());
-    else this.openNext();
   }
 
   // --- Mensajes del AudioWorklet (posición y cambios de pista)
@@ -262,12 +242,26 @@ export class Engine {
     this.seekTimer = null;
     this.seekTo = null;
     this.held = null;
+    clearTimeout(this.idleTimer);
     this.stopAll();
     this.finished = false;
     this.cur = this.open(track, start);
     this.played = 0;
     this.ev.onTime(start);
     if (autoplay) await this.resume();
+    else this.scheduleIdle();
+  }
+
+  // En pausa se sueltan los archivos a los ~3 s (Windows bloquea el archivo abierto y
+  // Mp3tag o Bulk Rename Utility no podrían guardarlo). Al reanudar se vuelve a abrir
+  // en el mismo punto.
+  scheduleIdle() {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      if (!this.paused || !this.cur || this.held) return;
+      this.held = { track: this.cur.track, at: this.position() };
+      this.stopAll();
+    }, 3000);
   }
 
   // Qué pista va después (para decodificarla por adelantado).
@@ -286,6 +280,12 @@ export class Engine {
 
   async resume() {
     await this.ready;
+    clearTimeout(this.idleTimer);
+    if (!this.cur && this.held) {
+      const h = this.held;
+      await this.play(h.track, h.at, true);
+      return;
+    }
     if (!this.cur) return;
     await this.ctx.resume();
     this.paused = false;
@@ -297,11 +297,17 @@ export class Engine {
     await this.ctx.suspend();
     this.paused = true;
     this.ev.onState(false);
+    this.scheduleIdle();
   }
 
   // Al arrastrar la barra llegan decenas de saltos por segundo; cada uno reinicia
   // ffmpeg, así que se agrupan y solo se ejecuta el último.
   seek(t) {
+    if (!this.cur && this.held) {
+      this.held.at = Math.max(0, t);
+      this.ev.onTime(this.held.at);
+      return;
+    }
     if (!this.cur) return;
     this.seekTo = Math.max(0, t);
     if (this.seekTimer) return;
@@ -318,6 +324,7 @@ export class Engine {
 
   position() {
     if (this.seekTo != null) return this.seekTo;
+    if (!this.cur && this.held) return this.held.at;
     return this.cur ? this.cur.start + (this.played || 0) / (this.rate || 48000) : 0;
   }
 
@@ -333,17 +340,4 @@ export class Engine {
     this.filters.forEach((f, i) => f.gain.setTargetAtTime(on ? eq.gains?.[i] || 0 : 0, t, 0.02));
   }
 
-  // Suelta el archivo que suena (Windows lo bloquea) para poder escribirlo, y
-  // devuelve una función que retoma en el mismo punto.
-  release(ids) {
-    const cur = this.cur;
-    const nextTrack = this.wantNext;
-    if (!cur || (ids && !ids.includes(cur.track.id) && !(nextTrack && ids.includes(nextTrack.id)))) return () => {};
-    const at = this.position();
-    const wasPaused = this.paused;
-    this.stopAll();
-    return () => {
-      this.play(cur.track, at, !wasPaused).then(() => this.setNext(nextTrack));
-    };
-  }
 }

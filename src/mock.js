@@ -18,7 +18,7 @@ export function createMockApi() {
       format: codec === 'MP3' ? 'MP3 320' : `${codec} ${bits}/${sr / 1000}`, size: 30e6, mtime: Date.now() - ai * 1e7, coverId: null
     }))
   );
-  let settings = { folders: ['C:\\Users\\demo\\Música'], theme: 'dark', pattern: '{artista_album}/{año} - {album}/{n} {titulo}', moveSidecars: true, volume: 0.8, replayGain: 'off' };
+  let settings = { folders: ['C:\\Users\\demo\\Música'], theme: 'dark', volume: 0.8, replayGain: 'off' };
   const noop = () => () => {};
   return {
     init: async () => ({ settings, tracks, accent: '#0067C0', platform: 'web', plays: {}, state: null }),
@@ -26,14 +26,8 @@ export function createMockApi() {
     addFolder: async () => settings,
     removeFolder: async () => settings,
     scan: async () => ({}),
-    pickImage: async () => null,
-    writeTags: async (items) => ({ ok: items.map((i) => i.id), failed: [] }),
-    planOrganize: async () => ({ rows: tracks.slice(0, 6).map((t) => ({ from: t.path, to: t.path, fromRel: 'descargas\\' + t.path.split('\\').pop(), toRel: t.path.split('Música\\')[1], isDir: false, count: 1 })), files: 6, skipped: 0 }),
-    applyOrganize: async () => ({ moved: 6, failed: [] }),
-    organizeHistory: async () => [],
-    undoOrganize: async () => ({ reverted: 0, failed: [] }),
     showInFolder: async () => {},
-    onLibrary: noop, engineConnect: () => {}, onAutofillResult: noop, onAutofillResults: noop, onAutofillProgress: noop, autofillStart: async () => [], autofillCancel: async () => {}, autofillCandidate: async () => null, autofillApply: async () => ({ tracks: 0, albums: 0, failed: [] }), autofillHistory: async () => [], autofillUndo: async () => ({ reverted: 0, failed: [] }), onLibraryDelta: noop, onCoverMeta: noop, exportBackup: async () => ({ ok: false }), importBackup: async () => ({ ok: false }), openDataFolder: async () => {}, log: () => {}, onScan: noop, onTask: noop, onAccent: noop, onSettings: noop, onState: noop, onCommand: noop, onPlays: noop, onDupesProgress: noop,
+    onLibrary: noop, engineConnect: () => {}, onLibraryDelta: noop, onCoverMeta: noop, exportBackup: async () => ({ ok: false }), importBackup: async () => ({ ok: false }), openDataFolder: async () => {}, log: () => {}, onScan: noop, onTask: noop, onAccent: noop, onSettings: noop, onState: noop, onCommand: noop, onPlays: noop,
     publishState: () => {}, command: () => {}, openMini: async () => {}, closeMini: async () => {}, pinMini: async () => {}, miniLayout: async () => {}, hideTray: async () => {},
     addPlay: async () => {}, findDupes: async () => ({ groups: [], errors: [] }), cancelDupes: async () => {}, trash: async () => ({ trashed: 0, failed: [] })
   };

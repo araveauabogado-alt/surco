@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Sidebar from './components/Sidebar.jsx';
 import { CoverMeta } from './components/Cover.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
@@ -159,9 +159,10 @@ export default function App({ api, boot }) {
     return api.onOpenFiles((res) => openFiles.current(res));
   }, [api]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const filtered = useMemo(() => (query ? tracks.filter((t) => matches(t, query)) : tracks), [tracks, query]);
+  // La búsqueda filtra con un valor diferido: escribir no espera a recalcular 24.000 pistas.
+  const q = useDeferredValue(query);
   const allAlbums = useMemo(() => groupAlbums(tracks), [tracks]);
-  const albums = useMemo(() => (query ? groupAlbums(filtered) : allAlbums), [filtered, allAlbums, query]);
+  const albums = useMemo(() => (q ? groupAlbums(tracks.filter((t) => matches(t, q))) : allAlbums), [tracks, allAlbums, q]);
   const stats = useMemo(() => ({
     tracks: tracks.length,
     albums: allAlbums.length,

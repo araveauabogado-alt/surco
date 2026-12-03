@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, protocol, screen, shell, systemPreferences, Tray, utilityProcess } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, protocol, screen, shell, systemPreferences, Tray, utilityProcess } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -65,7 +65,6 @@ let log = { info() {}, warn() {}, error() {} };
 let scanning = null; // promesa del escaneo en curso
 let rescanQueued = false;
 let enginePort = null;
-let enginePost = () => {};
 const decoders = new Map(); // gen → DecodeStream
 
 // Motor de reproducción: la ventana pide pistas por un MessagePort y recibe PCM.
@@ -110,44 +109,10 @@ function connectEngine(sender) {
       decoders.delete(m.gen);
     }
   });
-  enginePost = post;
   port1.start();
   sender.postMessage('engine:port', null, [port2]);
 }
 
-// Antes de escribir, mover o borrar archivos se cierran los decodificadores que los
-// tengan abiertos y se espera a que ffmpeg termine: en Windows un archivo abierto no
-// se puede renombrar ni borrar. El motor retoma donde iba con resumeEngine().
-async function freeFiles(paths) {
-  const set = paths && new Set(paths.map((p) => path.resolve(p)));
-  const gens = [];
-  const waits = [];
-  for (const [gen, d] of decoders) {
-    if (set && !set.has(path.resolve(d.file))) continue;
-    gens.push(gen);
-    waits.push(d.closeAndWait());
-    decoders.delete(gen);
-  }
-  if (!gens.length) return;
-  enginePost({ type: 'suspend', gens });
-  await Promise.all(waits);
-}
-
-function resumeEngine() {
-  enginePost({ type: 'resume' });
-}
-
-const FREEING = new Set(); // canales que sueltan los archivos en uso antes de correr (hoy ninguno)
-function handle(channel, fn) {
-  ipcMain.handle(channel, !FREEING.has(channel) ? fn : async (...args) => {
-    try {
-      return await fn(...args);
-    } finally {
-      resumeEngine();
-    }
-  });
-}
-const recentlyWritten = new Map(); // rutas que escribió la propia app → no reaccionar a su evento
 
 const MIME = { '.flac': 'audio/flac', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.aiff': 'audio/aiff', '.aif': 'audio/aiff', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 
@@ -241,11 +206,6 @@ function pushDelta({ upserts = [], removes = [] }) {
   // Una pista movida conserva su id pero cambia de ruta: se limpia la ruta vieja.
   if (upserts.length || removes.length) send('library:delta', { upserts, removes });
   send('covers:meta', library.coverMeta());
-}
-
-function markWritten(paths) {
-  const until = Date.now() + 4000;
-  for (const p of paths) recentlyWritten.set(path.resolve(p), until);
 }
 
 // Sirve archivos locales con soporte de rangos, necesario para adelantar en la pista.
@@ -397,8 +357,6 @@ function startWatcher() {
       }
       return;
     }
-    const until = recentlyWritten.get(path.resolve(p));
-    if (until && until > Date.now()) return;
     pending.add(p);
     clearTimeout(timer);
     timer = setTimeout(flush, 2000);
@@ -426,17 +384,6 @@ function accentColor() {
     if (c) return '#' + c.slice(0, 6);
   } catch {}
   return '#0067C0';
-}
-
-function rootOfFactory() {
-  return (p) => library.rootOf(p, settings.data.folders);
-}
-
-function tracksByIds(ids) {
-  const all = library.snapshot();
-  if (!ids || !ids.length) return all;
-  const set = new Set(ids);
-  return all.filter((t) => set.has(t.id));
 }
 
 function registerIpc() {
@@ -995,6 +942,19 @@ async function createWindow() {
     if (miniWin) miniWin.close();
     if (trayWin) trayWin.close();
   });
+  // Si la ventana se cae (falta de memoria, error del motor gráfico), se recarga sola:
+  // la cola vuelve en pausa gracias a «Continuar donde quedó». Máximo 3 veces en 5 minutos.
+  const crashes = [];
+  win.webContents.on('render-process-gone', (_e, details) => {
+    log.error('La ventana principal se cerró de forma inesperada:', details?.reason, details?.exitCode);
+    if (details?.reason === 'clean-exit' || quitting || !win || win.isDestroyed()) return;
+    const now = Date.now();
+    while (crashes.length && now - crashes[0] > 5 * 60 * 1000) crashes.shift();
+    crashes.push(now);
+    if (crashes.length <= 3) win.webContents.reload();
+  });
+  win.webContents.on('unresponsive', () => log.warn('La ventana principal no responde'));
+  win.webContents.on('responsive', () => log.info('La ventana principal volvió a responder'));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };

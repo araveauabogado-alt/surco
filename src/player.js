@@ -272,7 +272,6 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
 
   // Windows bloquea los archivos abiertos: antes de escribir etiquetas o mover
   // archivos se suelta el que está sonando y luego se retoma en el mismo punto.
-  const release = useCallback((ids) => engine.release(ids), [engine]);
 
   // Teclas multimedia y controles del sistema (Windows solo acepta carátulas blob/http).
   useEffect(() => {
@@ -304,7 +303,7 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
   }, [playing]);
 
-  return { queue, setQueue, index, current, playing, time, duration, volume, shuffle, repeat, error, playList, step, toggle, seek, setVolume, setShuffle, setRepeat, release, jumpTo, moveItem, removeAt, clearUpcoming, enqueue, restore };
+  return { queue, setQueue, index, current, playing, time, duration, volume, shuffle, repeat, error, playList, step, toggle, seek, setVolume, setShuffle, setRepeat, jumpTo, moveItem, removeAt, clearUpcoming, enqueue, restore };
 }
 
 function shuffled(a) {

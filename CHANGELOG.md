@@ -1,5 +1,13 @@
 # Cambios de Surco
 
+## 0.11.1 — 2026-12-03
+Revisión general tras quitar las herramientas de edición (estabilidad y rapidez):
+- **En pausa, Surco suelta el archivo a los 3 s** (y también al abrir con la cola restaurada). Así Mp3tag y Bulk Rename Utility pueden guardar o renombrar la pista pausada; al reanudar se vuelve a abrir en el mismo punto.
+- **Recuperación:** si la ventana se cae (memoria, motor gráfico), se recarga sola y la cola vuelve donde estaba (máximo 3 veces en 5 minutos); también queda registro si deja de responder.
+- **Búsqueda más fluida:** las palabras se normalizan una vez por búsqueda (antes, una vez por cada una de las ~24.000 pistas) y el filtrado no bloquea la escritura.
+- «Datos faltantes» dibuja solo las filas visibles.
+- Limpieza: código, estilos (−6,5 KB de CSS) y ajustes que quedaron de las herramientas quitadas; se borran del archivo de ajustes las opciones de Organizar.
+
 ## 0.11.0 — 2026-12-02
 - **Surco pasa a ser solo reproductor:** se quitaron Edición masiva, Completar datos, Organizar archivos y Duplicados, y con ellos «Editar metadatos», «Editar carpeta», «Unificar» en Artista y el historial de cambios de etiquetas. Surco ya no escribe, mueve ni borra archivos de música. Las etiquetas y los nombres de archivo se manejan con Mp3tag y Bulk Rename Utility; Surco relee los cambios solo.
 - **Nueva vista «Datos faltantes»** (Ctrl+4): álbumes con año, género, artista, álbum o n.º de pista vacíos, o sin carátula, con filtros por campo, «Mostrar en carpeta» y acceso al álbum. Solo detecta; no modifica nada.

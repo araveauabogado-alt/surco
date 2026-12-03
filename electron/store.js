@@ -75,12 +75,8 @@ export const DEFAULT_SETTINGS = {
   theme: 'dark',
   accentMode: 'auto', // auto (énfasis de Windows) | menta | ambar | lavanda | cielo | custom
   accentHex: '',
-  pattern: '{artista_album}/{año} - {album}/{n} {titulo}',
-  moveSidecars: true,
   volume: 0.8,
   replayGain: 'off',
-  organizeMode: 'folders', // folders | pattern
-  renameFiles: false,
   closeToTray: false,
   closeAction: null, // 'minimize' | 'tray' | 'quit' (null: según closeToTray, o minimizar)
   miniPinned: false,
@@ -91,6 +87,8 @@ export const DEFAULT_SETTINGS = {
   eq: { on: false, preset: 'flat', gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, custom: {} }
 };
 
+const OBSOLETE = ['pattern', 'moveSidecars', 'organizeMode', 'renameFiles'];
+
 export class Settings {
   constructor(file, backupsDir) {
     this.file = file;
@@ -100,6 +98,8 @@ export class Settings {
   async load() {
     const { data } = await readJsonSafe(this.file, {}, this.backupsDir);
     this.data = { ...DEFAULT_SETTINGS, ...data };
+    // Ajustes de las herramientas de edición quitadas en la 0.11.0.
+    for (const k of OBSOLETE) delete this.data[k];
     return this.data;
   }
   async update(patch) {

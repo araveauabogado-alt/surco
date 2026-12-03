@@ -59,7 +59,7 @@ export default function Missing({ albums, openAlbum, showInFolder }) {
       ) : (
         <div className="tablewrap" style={{ flex: 1, overflow: 'auto' }}>
           {visible.map(({ a, miss }) => (
-            <div key={a.key} className="trow" style={{ gridTemplateColumns: '44px minmax(0,1.2fr) minmax(0,1fr) auto', alignItems: 'center', minHeight: 56 }}>
+            <div key={a.key} className="trow" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 56px', gridTemplateColumns: '44px minmax(0,1.2fr) minmax(0,1fr) auto', alignItems: 'center', minHeight: 56 }}>
               <Cover id={a.coverId} className="qcover" style={{ width: 40, height: 40 }} />
               <button className="linkish" onClick={() => openAlbum(a.key)} style={{ textAlign: 'left', minWidth: 0 }} title="Abrir álbum">
                 <span style={{ display: 'block', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.title}</span>
