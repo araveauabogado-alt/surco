@@ -1,5 +1,12 @@
 # Cambios de Surco
 
+## 0.10.0 — 2026-12-02
+- **Diseño del ecosistema aprobado:**
+  - **Ajustes › Reflejos:** color de botones, selección y avance. Por omisión «Automático», que sigue el color de énfasis de Windows y cambia en vivo. También Menta, Ámbar, Lavanda, Cielo o un color HEX propio. Si el color es muy oscuro, se aclara solo para que los botones se lean bien (en el tema Claro se oscurece).
+  - **Bordes como Windows 11:** ventanas, paneles y menús con radio 8; botones, campos, filas y chips con radio 4; carátulas con radio 6.
+  - Botón de reproducir cuadrado con el color de reflejos (ventana principal y mini).
+  - **Logo en blanco:** ícono del programa, pantalla de espera y logotipo «Surco» en la barra lateral.
+
 ## 0.9.1 — 2026-12-02
 - Bandeja: al cerrar con la X en modo «Seguir en la bandeja» ya no queda en la barra de tareas un botón de Surco que no hacía nada.
 

@@ -1,4 +1,4 @@
-import { Logo } from '../icons.jsx';
+import logotipo from '../../build/brand/surco-logotipo.svg';
 import { fmtBytes, nf } from '../util.js';
 
 const NAV = [
@@ -16,7 +16,7 @@ export default function Sidebar({ view, go, stats, scan, folders }) {
   const active = view === 'album' ? 'albums' : view === 'artist' ? 'artists' : view;
   return (
     <nav className="sidebar" aria-label="Secciones">
-      <div className="brand"><Logo /> Surco</div>
+      <div className="brand"><img src={logotipo} alt="Surco" draggable={false} /></div>
       <div className="navgroup">
         <span className="navlabel">Biblioteca</span>
         {NAV.map(([k, label]) => (

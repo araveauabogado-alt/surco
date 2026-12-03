@@ -18,7 +18,7 @@ async function start() {
   const t0 = performance.now();
   const boot = await api.init();
   const tInit = performance.now() - t0;
-  applyTheme(boot.settings.theme, boot.accent);
+  applyTheme(boot.settings.theme, boot.accent, boot.settings.accentMode, boot.settings.accentHex);
   const route = location.hash.replace('#', '');
   const Root = route === 'mini' ? MiniApp : route === 'tray' ? TrayApp : App;
   createRoot(document.getElementById('root')).render(<Root api={api} boot={boot} />);

@@ -58,8 +58,8 @@ export default function App({ api, boot }) {
   }, [api]);
 
   useEffect(() => {
-    applyTheme(settings.theme, accent);
-  }, [settings.theme, accent]);
+    applyTheme(settings.theme, accent, settings.accentMode, settings.accentHex);
+  }, [settings.theme, accent, settings.accentMode, settings.accentHex]);
 
   const saveSettings = useCallback(async (patch) => {
     setSettings((s) => ({ ...s, ...patch }));

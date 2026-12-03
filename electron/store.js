@@ -73,6 +73,8 @@ export async function dailyBackup(files, backupsDir, keep = 5) {
 export const DEFAULT_SETTINGS = {
   folders: [],
   theme: 'dark',
+  accentMode: 'auto', // auto (énfasis de Windows) | menta | ambar | lavanda | cielo | custom
+  accentHex: '',
   pattern: '{artista_album}/{año} - {album}/{n} {titulo}',
   moveSidecars: true,
   volume: 0.8,

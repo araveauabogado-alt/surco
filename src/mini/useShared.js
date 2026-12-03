@@ -14,8 +14,8 @@ export function useShared(api, boot) {
     return () => offs.forEach((o) => o());
   }, [api]);
   useEffect(() => {
-    applyTheme(settings.theme, accent);
-  }, [settings.theme, accent]);
+    applyTheme(settings.theme, accent, settings.accentMode, settings.accentHex);
+  }, [settings.theme, accent, settings.accentMode, settings.accentHex]);
   return { state, settings, queue, playlists };
 }
 

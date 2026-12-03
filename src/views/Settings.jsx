@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { THEMES, palette } from '../theme.js';
+import { THEMES, ACCENTS, palette, parseHex, autoAccent, luminance } from '../theme.js';
 import logo from '../../build/brand/surco-icon.svg';
 
 function Toggle({ label, hint, on, set }) {
@@ -17,6 +17,9 @@ function Toggle({ label, hint, on, set }) {
 export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan, libInfo, trackCount, about, showHelp, update, undoTags }) {
   const closeAction = settings.closeAction || (settings.closeToTray ? 'tray' : 'minimize');
   const [backupMsg, setBackupMsg] = useState(null);
+  const mode = settings.accentMode || 'auto';
+  const [hexDraft, setHexDraft] = useState(settings.accentHex || '');
+  const hexOk = parseHex(hexDraft);
   return (
     <div className="settings">
       <section>
@@ -49,7 +52,7 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <i style={{ height: 10, width: '70%', background: p.text }} />
                     <i style={{ height: 26, background: p.border2 }} />
-                    <i style={{ height: 8, width: '40%', background: p.accent }} />
+                    <i style={{ height: 8, width: '40%', background: t.id === 'light' ? p.accent : 'var(--accent)' }} />
                   </div>
                 </div>
                 <span style={{ fontSize: 13, fontWeight: 500 }}>{t.name}</span>
@@ -65,6 +68,45 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
             Color actual: <span className="mono" style={{ color: 'var(--accent)' }}>{accent}</span>
           </span>
         )}
+      </section>
+
+      <section>
+        <h2>Reflejos</h2>
+        <span className="note">Color de los botones, la selección y el avance. Automático sigue el color de énfasis de Windows; también puedes escribir un color HEX.</span>
+        <div className="accents">
+          {ACCENTS.map((a) => {
+            const c = a.hex || autoAccent(accent);
+            return (
+              <button key={a.id} className={`accentcard ${mode === a.id ? 'on' : ''}`} onClick={() => saveSettings({ accentMode: a.id })} aria-pressed={mode === a.id}>
+                <i style={{ background: c }} />
+                <span style={{ fontWeight: 600 }}>{a.name}</span>
+                <span className="dim" style={{ fontSize: 12 }}>{a.note || a.hex}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className={`accentcustom ${mode === 'custom' ? 'on' : ''}`}>
+          <i style={{ background: hexOk || 'var(--border2)' }} />
+          <label htmlFor="accenthex" style={{ fontWeight: 600 }}>Personalizado</label>
+          <input
+            id="accenthex"
+            className="textinput mono"
+            value={hexDraft}
+            placeholder="#RRGGBB"
+            maxLength={7}
+            spellCheck={false}
+            onFocus={() => hexOk && mode !== 'custom' && saveSettings({ accentMode: 'custom', accentHex: hexOk })}
+            onChange={(e) => {
+              const v = e.target.value;
+              setHexDraft(v);
+              const ok = parseHex(v);
+              if (ok) saveSettings({ accentMode: 'custom', accentHex: ok });
+            }}
+          />
+          <span className="dim" style={{ fontSize: 12 }}>
+            {!hexOk ? 'Formato: #RRGGBB' : luminance(hexOk) < 0.25 ? 'Poco contraste: se aclara para los botones' : 'Válido'}
+          </span>
+        </div>
       </section>
 
       <section>

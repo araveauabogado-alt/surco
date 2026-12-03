@@ -28,10 +28,62 @@ export function palette(theme, accent = '#0067C0') {
   };
 }
 
-export function applyTheme(theme, accent) {
-  const p = palette(theme, accent);
+// Reflejos (color de acento). Automático = color de énfasis de Windows.
+export const ACCENTS = [
+  { id: 'auto', name: 'Automático', note: 'Énfasis de Windows' },
+  { id: 'menta', name: 'Menta', hex: '#9FE3C6' },
+  { id: 'ambar', name: 'Ámbar', hex: '#E5A00D' },
+  { id: 'lavanda', name: 'Lavanda', hex: '#C4B5FD' },
+  { id: 'cielo', name: 'Cielo', hex: '#6CB6FF' }
+];
+
+export function parseHex(v) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(v || '').trim());
+  return m ? '#' + m[1].toUpperCase() : null;
+}
+
+export function luminance(h) {
+  return hx(h).reduce((acc, v, i) => {
+    const c = v / 255;
+    const l = c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    return acc + l * [0.2126, 0.7152, 0.0722][i];
+  }, 0);
+}
+
+// Aclara (fondo oscuro) u oscurece (tema claro) hasta que el acento se lea bien.
+export function readableAccent(h, light) {
+  let c = h;
+  for (let i = 0; i < 20; i++) {
+    const L = luminance(c);
+    if (light ? L <= 0.18 : L >= 0.25) break;
+    c = mix(c, light ? '#000000' : '#FFFFFF', 0.08);
+  }
+  return c.toUpperCase();
+}
+
+export function autoAccent(system) {
+  return readableAccent(mix(system || '#0067C0', '#FFFFFF', 0.35), false);
+}
+
+export function resolveAccent(mode, hex, system) {
+  if (mode === 'custom') return parseHex(hex) || system || '#0067C0';
+  const pre = ACCENTS.find((a) => a.id === mode && a.hex);
+  return pre ? pre.hex : system || '#0067C0';
+}
+
+export function applyTheme(theme, sysAccent, mode = 'auto', hex = '') {
+  const p = { ...palette(theme, sysAccent) };
+  const light = theme === 'light';
+  let acc = resolveAccent(mode, hex, sysAccent);
+  // El énfasis de Windows suele ser oscuro: en temas oscuros se usa su tono claro, como hace Windows.
+  if (!light && (mode === 'auto' || (mode === 'custom' && !parseHex(hex)))) acc = mix(acc, '#FFFFFF', 0.35);
+  acc = readableAccent(acc, light);
+  p.accent = acc;
+  p.accentText = light ? '#FFFFFF' : '#0E0F11';
+  p.selRow = mix(p.bg, acc, light ? 0.14 : 0.1);
   const root = document.documentElement;
   for (const [key, val] of Object.entries(p)) root.style.setProperty(`--${key}`, val);
-  root.style.colorScheme = theme === 'light' ? 'light' : 'dark';
+  root.style.colorScheme = light ? 'light' : 'dark';
+  root.dataset.theme = theme;
   return p;
 }
