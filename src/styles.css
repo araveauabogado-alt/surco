@@ -177,7 +177,11 @@ input, select { font: inherit; color: var(--text); }
 .mini-t3 { font-size: 12px; color: rgba(240, 242, 244, 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-time { background: transparent; border: 0; padding: 3px 6px; margin-left: -6px; border-radius: 4px; color: inherit; font: inherit; }
 .mini-time:hover { background: rgba(255, 255, 255, 0.1); }
-.mini-pin { position: relative; }
+/* Chincheta: sin fondo; apagada en gris tenue, fijada en blanco. Por encima de la carátula
+   para que su ayuda no quede tapada. */
+.mini-pin { position: relative; z-index: 6; color: rgba(240, 242, 244, 0.45); }
+.mini-pin.on { background: transparent; color: #fff; }
+.mini-pin.on:hover { background: rgba(255, 255, 255, 0.1); }
 .mini-tip { position: absolute; left: 0; top: calc(100% + 4px); white-space: nowrap; background: #0e0f11; color: #f0f2f4; font-size: 11px; padding: 5px 8px; border-radius: 4px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4); opacity: 0; pointer-events: none; transition: opacity 0.12s; z-index: 5; }
 .mini-pin:hover .mini-tip, .mini-pin:focus-visible .mini-tip { opacity: 1; }
 .mini-bar .mini-tip { top: auto; bottom: calc(100% + 4px); left: auto; right: 0; }
