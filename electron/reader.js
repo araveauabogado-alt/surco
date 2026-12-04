@@ -19,7 +19,7 @@ export const isAudio = (p) => AUDIO_EXT.has(path.extname(p).toLowerCase());
 export const VARIOUS = 'Varios artistas';
 // Versión de lectura: las pistas leídas con una versión anterior se vuelven a leer
 // en el próximo escaneo (sin vaciar la biblioteca mientras tanto).
-export const READ_VERSION = 4; // 3: etiquetas de orden. 4: revisar carátulas cambiadas por fuera (Mp3tag, cover.jpg)
+export const READ_VERSION = 5; // 3: etiquetas de orden. 4: revisar carátulas cambiadas por fuera (Mp3tag, cover.jpg). 5: todos los géneros, no solo el primero
 
 // Une artistas según la norma: "A", "A & B", "A, B & C".
 export function joinArtists(list) {
@@ -161,7 +161,8 @@ export async function readTrack(file, stat, prevId, ctx) {
     rv: READ_VERSION,
     album: c.album || '',
     year: c.year || null,
-    genre: first(c.genre) || '',
+    // Todos los géneros (algunos formatos guardan varios valores), unidos con «; ».
+    genre: [...new Set((Array.isArray(c.genre) ? c.genre : [c.genre]).filter(Boolean).map((g) => String(g).trim()).filter(Boolean))].join('; '),
     trackNo: c.track?.no || null,
     trackTotal: c.track?.of || null,
     discNo: c.disk?.no || null,

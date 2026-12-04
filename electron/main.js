@@ -549,6 +549,18 @@ function registerIpc() {
     await playlists.setItems(id, itemsOf(ids));
     pushPlaylists();
   });
+  // Análisis: guardar la acción de Mp3tag o la lista del plan (Surco no toca la música).
+  ipcMain.handle('analysis:save', async (_e, { name, content, kind }) => {
+    const ext = kind === 'mta' ? 'mta' : 'txt';
+    const res = await dialog.showSaveDialog(win, {
+      title: kind === 'mta' ? 'Guardar acción de Mp3tag' : 'Guardar lista de cambios',
+      defaultPath: path.join(app.getPath('downloads'), `${String(name).replace(/[<>:"/\\|?*]/g, '_')}.${ext}`),
+      filters: kind === 'mta' ? [{ name: 'Acción de Mp3tag', extensions: ['mta'] }] : [{ name: 'Texto', extensions: ['txt'] }]
+    });
+    if (res.canceled || !res.filePath) return { ok: false };
+    await fs.promises.writeFile(res.filePath, String(content), 'utf8');
+    return { ok: true, file: res.filePath };
+  });
   ipcMain.handle('playlists:export', async (_e, id) => {
     const l = playlists.get(id);
     if (!l) return { ok: false };
@@ -593,6 +605,7 @@ function registerIpc() {
 
   ipcMain.handle('mini:open', () => openMini());
   ipcMain.handle('mini:close', () => closeMini());
+  ipcMain.handle('mini:tray', () => miniToTrayClose());
   ipcMain.handle('mini:pin', async (_e, pinned) => {
     miniWin?.setAlwaysOnTop(pinned, 'floating');
     await settings.update({ miniPinned: pinned });
@@ -820,7 +833,9 @@ function openMini() {
   miniWin.on('resized', saveBounds);
   miniWin.on('closed', () => {
     miniWin = null;
-    showMain();
+    // «×» del mini: Surco queda en la bandeja (la música sigue); expandir vuelve a la ventana.
+    if (miniToTray) miniToTray = false;
+    else showMain();
   });
   win?.hide();
 }
@@ -828,6 +843,13 @@ function openMini() {
 function closeMini() {
   if (miniWin) miniWin.close();
   else showMain();
+}
+
+let miniToTray = false;
+function miniToTrayClose() {
+  if (!miniWin) return;
+  miniToTray = true;
+  miniWin.close();
 }
 
 function toggleTrayPopup() {

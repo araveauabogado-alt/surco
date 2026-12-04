@@ -1,5 +1,15 @@
 # Cambios de Surco
 
+## 0.13.0 — 2026-12-04
+- **Análisis** (Ctrl+4) reemplaza a «Datos faltantes» en la barra lateral: es un menú desplegable con **Resumen**, **Géneros** y **Datos faltantes**. El conteo de pistas incompletas (al lado y en el pie de la barra) solo se ve con el menú abierto.
+- **Resumen:** cobertura de año, género, artista del álbum, n.º de pista, ReplayGain y carátula, y álbumes con géneros, años o artistas del álbum mezclados.
+- **Géneros** (solo diagnóstico): agrupa las variantes de cada género (mayúsculas, guiones, «&», ancho completo y japonés: Hip Hop / Hip-Hop / HipHop, R&B / RnB, J-Pop / JPOP / Jポップ…), propone la forma más usada y permite elegir otra o escribir una propia, sacar valores de un grupo, unir grupos a mano, «No unir» y marcar revisado. Las decisiones se guardan en Surco, nunca en los archivos.
+- **Crear acción de Mp3tag:** guarda «Surco · Homologar géneros.mta» con un reemplazo por cada cambio, que solo toca el género exacto (también dentro de campos con varios géneros). Se copia a la carpeta de acciones de Mp3tag, se reinicia Mp3tag y se ejecuta sobre las canciones. También **Exportar lista** con las rutas de cada cambio.
+- Surco ahora lee **todos** los géneros de cada archivo (antes solo el primero): relectura única de la biblioteca en segundo plano.
+- Mini: la chincheta fijada se ve blanca, sin fondo; su ayuda ya no queda bajo la carátula. La **«×» de la vista Tarjeta envía Surco a la bandeja** (antes abría la ventana completa).
+- El botón «Reproducir» ya no se oscurece hasta perderse al pasar el mouse.
+- Álbumes: se quitó el filtro «Solo Hi-Res».
+
 ## 0.12.0 — 2026-12-03
 - **Instalación más liviana:** Surco trae su propio ffmpeg, solo de audio (FFmpeg 7.1, ~2,5 MB en lugar de ~64 MB). Decodifica los mismos formatos (MP3, FLAC, AAC/ALAC, Ogg/Opus, WAV, AIFF, WMA, APE, WavPack, TTA, DSD, Musepack) y se reconstruye con `scripts/ffmpeg/build.sh`.
 - **Fundido entre temas** (Ajustes › Reproducción): apagado por omisión; 2 a 10 s. Mezcla el final de una canción con el comienzo de la siguiente con curvas de igual potencia. Nunca funde pistas seguidas del mismo álbum (siguen sin corte). La interfaz cambia de canción al empezar el fundido.

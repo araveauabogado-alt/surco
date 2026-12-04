@@ -19,7 +19,7 @@ export const SHORTCUTS = [
     ['Ctrl + 1', 'Álbumes'],
     ['Ctrl + 2', 'Artistas'],
     ['Ctrl + 3', 'Listas'],
-    ['Ctrl + 4', 'Datos faltantes'],
+    ['Ctrl + 4', 'Análisis'],
     ['Ctrl + ,', 'Ajustes'],
     ['Alt + ←', 'Volver'],
     ['F1', 'Esta ayuda']
@@ -31,7 +31,7 @@ export const SHORTCUTS = [
   ]]
 ];
 
-const VIEWS = { Digit1: 'albums', Digit2: 'artists', Digit3: 'playlists', Digit4: 'missing' };
+const VIEWS = { Digit1: 'albums', Digit2: 'artists', Digit3: 'playlists', Digit4: 'analysis' };
 
 // Devuelve la acción para un evento de teclado, o null. `typing` = el foco está en un campo.
 export function actionFor(e, typing) {

@@ -10,6 +10,8 @@ import Artists from './views/Artists.jsx';
 import Settings from './views/Settings.jsx';
 import Artist from './views/Artist.jsx';
 import Missing from './views/Missing.jsx';
+import Analysis from './views/Analysis.jsx';
+import Genres from './views/Genres.jsx';
 import Playlists from './views/Playlists.jsx';
 import { SHORTCUTS, actionFor } from './shortcuts.js';
 import { usePlayer } from './player.js';
@@ -17,7 +19,7 @@ import { applyTheme } from './theme.js';
 import { albumKey, groupAlbums, isIncomplete, matches } from './util.js';
 import { Search } from './icons.jsx';
 
-const TITLES = { playlists: 'Listas', albums: 'Álbumes', artists: 'Artistas', missing: 'Datos faltantes', settings: 'Ajustes' };
+const TITLES = { playlists: 'Listas', albums: 'Álbumes', artists: 'Artistas', missing: 'Datos faltantes', analysis: 'Análisis', genres: 'Géneros', settings: 'Ajustes' };
 
 export default function App({ api, boot }) {
   const [tracks, setTracks] = useState(boot.tracks);
@@ -176,7 +178,7 @@ export default function App({ api, boot }) {
   };
   const backFromAlbum = useRef('albums');
   const openAlbum = (key) => {
-    backFromAlbum.current = ['artist', 'albums', 'missing'].includes(view) ? view : 'albums';
+    backFromAlbum.current = ['artist', 'albums', 'missing', 'analysis', 'genres'].includes(view) ? view : 'albums';
     setAlbumSel(key);
     setView('album');
   };
@@ -229,7 +231,7 @@ export default function App({ api, boot }) {
     <CoverMeta.Provider value={coverMeta}>
     <div className="app">
       <Sidebar view={view} go={go} stats={stats} scan={scan} folders={settings.folders} />
-      <main className={`content ${['albums', 'artists', 'missing'].includes(view) && !empty ? 'fill' : ''}`}>
+      <main className={`content ${['albums', 'artists', 'missing', 'analysis', 'genres'].includes(view) && !empty ? 'fill' : ''}`}>
         {title && (
           <div className="head">
             <h1>{title}</h1>
@@ -283,6 +285,8 @@ export default function App({ api, boot }) {
         )}
         {!empty && view === 'playlists' && <Playlists api={api} player={player} playlists={playlists} tracksById={tracksById} coverMeta={coverMeta} />}
         {!empty && view === 'missing' && <Missing albums={allAlbums} openAlbum={openAlbum} showInFolder={api.showInFolder} />}
+        {!empty && view === 'analysis' && <Analysis tracks={tracks} albums={allAlbums} go={go} openAlbum={openAlbum} showInFolder={api.showInFolder} />}
+        {!empty && view === 'genres' && <Genres tracks={tracks} albums={allAlbums} rules={settings.genreRules} saveRules={(genreRules) => saveSettings({ genreRules })} openAlbum={openAlbum} showInFolder={api.showInFolder} api={api} />}
         {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} libInfo={boot.libInfo} trackCount={tracks.length} about={{ version: boot.version, versions: boot.versions }} showHelp={() => setHelp(true)} update={update} />}
         </ErrorBoundary>
       </main>

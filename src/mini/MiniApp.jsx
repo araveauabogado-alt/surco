@@ -106,7 +106,7 @@ export default function MiniApp({ api, boot }) {
         <I d={EXPAND} size={14} />
       </button>
       {!bar && (
-        <button className="mini-ic" onClick={() => api.closeMini()} aria-label="Cerrar mini">
+        <button className="mini-ic" onClick={() => api.miniToTray()} title="Enviar a la bandeja (la música sigue)" aria-label="Enviar a la bandeja">
           <I d={CLOSE} size={14} />
         </button>
       )}
