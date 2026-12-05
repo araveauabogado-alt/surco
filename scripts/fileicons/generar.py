@@ -40,8 +40,9 @@ def mascara_hoja(S, x0, y0, x1, y1, r, pl):
     d = ImageDraw.Draw(m)
     d.polygon([(x0 + r, y0), (x1 - pl, y0), (x1, y0 + pl), (x1, y1 - r), (x1 - r, y1),
                (x0 + r, y1), (x0, y1 - r), (x0, y0 + r)], fill=255)
-    for cx, cy in ((x0 + r, y1 - r), (x1 - r, y1 - r), (x0 + r, y0 + r)):
-        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
+    if r:
+        for cx, cy in ((x0 + r, y1 - r), (x1 - r, y1 - r), (x0 + r, y0 + r)):
+            d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
     return m
 
 
@@ -52,9 +53,9 @@ def hoja(size, etiqueta, color, fuente):
     img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
     x0, x1 = (34 if chico else 40) * u, (222 if chico else 216) * u
     y0, y1 = 12 * u, 244 * u
-    pl, r = (58 if chico else 52) * u, 14 * u
+    pl, r = (58 if chico else 52) * u, 0  # esquinas rectas, como los íconos de Windows
     b = (12 if chico else 6) * u  # borde claro: se ve sobre el Explorador oscuro
-    img.paste(BORDE, (0, 0), mascara_hoja(S, x0 - b, y0 - b, x1 + b, y1 + b, r + b, pl + b * 0.41))
+    img.paste(BORDE, (0, 0), mascara_hoja(S, x0 - b, y0 - b, x1 + b, y1 + b, 0, pl + b * 0.41))
     m = mascara_hoja(S, x0, y0, x1, y1, r, pl)
     img.paste(HOJA, (0, 0), m)
     # Franja de color abajo (con el nombre del formato desde 48 px).
@@ -64,7 +65,7 @@ def hoja(size, etiqueta, color, fuente):
     img.paste(color, (0, 0), ImageChops.multiply(franja, m))
     d = ImageDraw.Draw(img)
     # Pliegue.
-    d.polygon([(x1 - pl, y0), (x1 - pl, y0 + pl - r * 0.6), (x1 - pl + r * 0.6, y0 + pl), (x1, y0 + pl)], fill=BORDE)
+    d.polygon([(x1 - pl, y0), (x1 - pl, y0 + pl), (x1, y0 + pl)], fill=BORDE)
     # Símbolo de Surco (proporciones de build/brand/surco-symbol.svg): dos surcos, centro y púa.
     z0, z1 = y0 + 12 * u, fb - 10 * u
     cy = (z0 + z1) / 2 + 8 * u
