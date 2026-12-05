@@ -8,26 +8,48 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { AUDIO_EXT } from './reader.js';
 
+// ProgID antiguo (un solo ícono para todo el audio). Se conserva para que la elección
+// que el usuario ya hizo en Windows siga funcionando, pero ya no se ofrece en «Abrir con».
 export const PROGID = 'Surco.Audio';
 const CAPS = 'Software\\Surco\\Capabilities';
 const EXTS = [...AUDIO_EXT].sort();
 
+// Cada formato tiene su ProgID, con su ícono de color y su nombre en la columna «Tipo».
+// Los íconos los genera scripts/fileicons/generar.py en build/fileicons (.aif usa el de .aiff).
+const ICON_ALIAS = { aif: 'aiff' };
+const LABEL = { aif: 'AIFF' };
+export const progIdFor = (ext) => `${PROGID}.${ext.replace(/^\./, '')}`;
+export const iconFor = (ext) => {
+  const e = ext.replace(/^\./, '');
+  return `${ICON_ALIAS[e] || e}.ico`;
+};
+const typeName = (ext) => {
+  const e = ext.replace(/^\./, '');
+  return `Audio ${LABEL[e] || e.toUpperCase()} (Surco)`;
+};
+// Carpeta de íconos del programa instalado: <Surco>\resources\fileicons.
+export const defaultIconDir = (exe) => path.win32.join(path.win32.dirname(exe), 'resources', 'fileicons');
+
 const q = (s) => `"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 // Contenido del .reg para registrar (o quitar, con remove=true).
-export function regFile(exe, { remove = false } = {}) {
+export function regFile(exe, { remove = false, iconDir = defaultIconDir(exe) } = {}) {
   const C = 'HKEY_CURRENT_USER\\Software\\Classes';
   const L = ['Windows Registry Editor Version 5.00', ''];
   const key = (k) => L.push(`[${remove ? '-' : ''}${k}]`);
   const val = (name, v) => !remove && L.push(`${name === '@' ? '@' : q(name)}=${q(v)}`);
   const open = `"${exe}" "%1"`;
-  key(`${C}\\${PROGID}`);
-  val('@', 'Archivo de audio (Surco)');
-  if (!remove) {
-    L.push(`[${C}\\${PROGID}\\DefaultIcon]`, `@=${q(`${exe},0`)}`);
-    L.push(`[${C}\\${PROGID}\\shell\\open\\command]`, `@=${q(open)}`);
-  }
-  L.push('');
+  const progId = (id, name, icon) => {
+    key(`${C}\\${id}`);
+    val('@', name);
+    if (!remove) {
+      L.push(`[${C}\\${id}\\DefaultIcon]`, `@=${q(icon)}`);
+      L.push(`[${C}\\${id}\\shell\\open\\command]`, `@=${q(open)}`);
+    }
+    L.push('');
+  };
+  progId(PROGID, 'Archivo de audio (Surco)', `${exe},0`);
+  for (const e of EXTS) progId(progIdFor(e), typeName(e), path.win32.join(iconDir, iconFor(e)));
   key(`${C}\\Applications\\Surco.exe`);
   if (!remove) {
     L.push(`"FriendlyAppName"=${q('Surco')}`);
@@ -36,13 +58,14 @@ export function regFile(exe, { remove = false } = {}) {
   }
   L.push('');
   for (const e of EXTS) {
-    L.push(`[${C}\\${e}\\OpenWithProgids]`, remove ? `${q(PROGID)}=-` : `${q(PROGID)}=""`);
+    // El ProgID antiguo sale de «Abrir con» (si no, Surco aparecería dos veces).
+    L.push(`[${C}\\${e}\\OpenWithProgids]`, `${q(PROGID)}=-`, remove ? `${q(progIdFor(e))}=-` : `${q(progIdFor(e))}=""`);
   }
   L.push('');
   key(`HKEY_CURRENT_USER\\Software\\Surco`);
   if (!remove) {
-    L.push(`[HKEY_CURRENT_USER\\${CAPS}]`, `"ApplicationName"=${q('Surco')}`, `"ApplicationDescription"=${q('Reproductor y organizador de música')}`, `"ApplicationIcon"=${q(`${exe},0`)}`);
-    L.push(`[HKEY_CURRENT_USER\\${CAPS}\\FileAssociations]`, ...EXTS.map((e) => `${q(e)}=${q(PROGID)}`));
+    L.push(`[HKEY_CURRENT_USER\\${CAPS}]`, `"ApplicationName"=${q('Surco')}`, `"ApplicationDescription"=${q('Reproductor de música')}`, `"ApplicationIcon"=${q(`${exe},0`)}`);
+    L.push(`[HKEY_CURRENT_USER\\${CAPS}\\FileAssociations]`, ...EXTS.map((e) => `${q(e)}=${q(progIdFor(e))}`));
   }
   L.push('', '[HKEY_CURRENT_USER\\Software\\RegisteredApplications]', remove ? `"Surco"=-` : `"Surco"=${q(CAPS)}`, '');
   return L.join('\r\n');
@@ -63,22 +86,37 @@ async function importReg(text) {
   }
 }
 
-export const register = (exe) => importReg(regFile(exe));
-export const unregister = (exe) => importReg(regFile(exe, { remove: true }));
+// Pide al Explorador que vuelva a leer los íconos (si falla, se ven al reiniciar sesión).
+const refreshIcons = () => run('ie4uinit.exe', ['-show']);
+
+export async function register(exe) {
+  await importReg(regFile(exe));
+  refreshIcons();
+}
+export async function unregister(exe) {
+  await importReg(regFile(exe, { remove: true }));
+  refreshIcons();
+}
 
 // Cuántas extensiones abre Surco hoy (lo que eligió el usuario en Windows).
 export async function status() {
   if (process.platform !== 'win32') return { supported: false, registered: false, exts: [], total: EXTS.length };
   const reg = await run('reg.exe', ['query', `HKCU\\${CAPS}`]);
   const exts = [];
+  const legacy = []; // elegidos con el ProgID antiguo: se abren con Surco, pero sin el ícono de color
   await Promise.all(
     EXTS.map(async (e) => {
       const r = await run('reg.exe', ['query', `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\${e}\\UserChoice`, '/v', 'ProgId']);
-      if (r.ok && /Surco/i.test(r.out)) exts.push(e);
+      if (!r.ok || !/Surco/i.test(r.out)) return;
+      exts.push(e);
+      if (isLegacyChoice(r.out)) legacy.push(e);
     })
   );
-  return { supported: true, registered: reg.ok, exts: exts.sort(), total: EXTS.length };
+  return { supported: true, registered: reg.ok, exts: exts.sort(), legacy: legacy.sort(), total: EXTS.length };
 }
+
+// Salida de «reg query … /v ProgId»: ¿es el ProgID antiguo (sin formato)?
+export const isLegacyChoice = (out) => /ProgId\s+REG_SZ\s+Surco\.Audio\s*$/im.test(String(out));
 
 // Rutas de audio que llegan en la línea de comandos (al abrir desde el Explorador).
 export function audioArgs(argv, isAudio) {

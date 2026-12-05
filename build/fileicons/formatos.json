@@ -1,0 +1,19 @@
+{
+  "iconos": [
+    "aac",
+    "aiff",
+    "alac",
+    "ape",
+    "flac",
+    "m4a",
+    "mp3",
+    "ogg",
+    "opus",
+    "wav",
+    "wma",
+    "wv"
+  ],
+  "alias": {
+    "aif": "aiff"
+  }
+}

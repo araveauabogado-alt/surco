@@ -202,11 +202,16 @@ function DefaultApp({ api, registered }) {
       <h2>Programa predeterminado</h2>
       <span className="note">{text}</span>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        <button className="btn" onClick={async () => { const r = await api.registerDefaults(); setMsg(r.ok ? 'Se abrió Configuración de Windows: elige Surco en cada formato (o en «Establecer predeterminado»).' : r.error); refresh(); }}>
+        <button className="btn" onClick={async () => { const r = await api.registerDefaults(); setMsg(r.ok ? 'Se abrió Configuración de Windows: elige Surco en cada formato (o en «Establecer predeterminado»). Cada formato tendrá su ícono de color en el Explorador.' : r.error); refresh(); }}>
           {registered ? 'Elegir en Windows…' : 'Registrar y elegir en Windows…'}
         </button>
         {(registered || st?.registered) && <button className="btn" onClick={async () => { const r = await api.unregisterDefaults(); setMsg(r.ok ? 'Registro quitado. Windows volverá a preguntar con qué abrir esos archivos.' : r.error); refresh(); }}>Quitar registro</button>}
       </div>
+      {st?.legacy?.length > 0 && (
+        <span className="note">
+          Para ver el ícono de color de cada formato, vuelve a elegir Surco en Windows para: {st.legacy.join(', ')}. Windows no deja que Surco lo cambie solo.
+        </span>
+      )}
       <span className="note">Windows no deja que un programa se ponga predeterminado solo: Surco se registra para tu usuario y tú lo eliges. Al abrir archivos que no están en la biblioteca, se reproducen sin agregarlos.</span>
       {msg && <span className="note" role="status">{msg}</span>}
     </section>
