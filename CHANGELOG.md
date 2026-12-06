@@ -1,6 +1,7 @@
 # Cambios de Surco
 
 ## 0.15.1 — 2026-12-06
+- **Crossfade más largo:** las canciones ahora siempre se cruzan entre **3 y 8 s** (antes de 1 a 5 s). Termina de golpe → 3 s; trae su propio fade-out → lo sigue, hasta 8 s; la siguiente entra fuerte → 4 s como máximo.
 - **«Fundir siempre» corregido:** ahora funde aunque el fundido general esté apagado (antes el botón quedaba desactivado), y también si la cola se retomó al abrir Surco o tiene exactamente las mismas canciones de la lista. La cola recuerda de qué lista viene.
 
 ## 0.15.0 — 2026-12-06

@@ -124,7 +124,7 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
             <button key={l} className={`chip ${(settings.crossfade === true || Number(settings.crossfade) > 0) === k ? 'on' : ''}`} onClick={() => saveSettings({ crossfade: k })}>{l}</button>
           ))}
         </div>
-        <span className="note">Mezcla el final de una canción con el comienzo de la siguiente. La duración se decide sola en cada cambio: salta los silencios, sigue el fade-out propio de la canción (hasta 5 s) y es corto si termina de golpe o la siguiente entra fuerte. No se aplica entre pistas seguidas del mismo álbum, salvo en las listas con «Fundir siempre».</span>
+        <span className="note">Cruza el final de una canción con el comienzo de la siguiente: suenan juntas entre 3 y 8 s, según cada cambio. Salta los silencios, sigue el fade-out propio de la canción (hasta 8 s) y usa el cruce más corto si termina de golpe o la siguiente entra fuerte. No se aplica entre pistas seguidas del mismo álbum, salvo en las listas con «Fundir siempre».</span>
         <Toggle label="Continuar donde quedó" hint="Al abrir Surco (también tras un cierre inesperado) vuelve la última cola, en pausa en la misma posición." on={settings.resumeSession !== false} set={(v) => saveSettings({ resumeSession: v })} />
       </section>
 

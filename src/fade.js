@@ -5,15 +5,16 @@
 // Reglas:
 // - El silencio final de la que termina se salta (no se reproduce).
 // - El silencio inicial de la siguiente se salta.
-// - Si la que termina ya trae su propio fade-out, el fundido empieza donde empieza a
-//   bajar el volumen (máximo MAX_FADE s).
-// - Si termina de golpe, el fundido es corto (MIN_FADE s).
-// - Si la siguiente entra fuerte, el fundido se acorta a STRONG_FADE s como máximo.
+// - Siempre hay superposición (crossfade): entre MIN_FADE y MAX_FADE segundos.
+// - Si la que termina ya trae su propio fade-out, el cruce empieza donde empieza a
+//   bajar el volumen (hasta MAX_FADE s).
+// - Si termina de golpe, el cruce es el mínimo (MIN_FADE s).
+// - Si la siguiente entra fuerte, el cruce se acorta a STRONG_FADE s como máximo.
 
-export const HOLD_SEC = 12; // cuánto del final se retiene para analizarlo
-export const MAX_FADE = 5;
-export const MIN_FADE = 1;
-export const STRONG_FADE = 2;
+export const HOLD_SEC = 16; // cuánto del final se retiene para analizarlo
+export const MAX_FADE = 8; // superposición máxima (Antonio, 2026-12-06: de 3 a 8 s)
+export const MIN_FADE = 3; // superposición mínima
+export const STRONG_FADE = 4;
 export const HEAD_SEC = MAX_FADE + 3; // cuánto del comienzo de la siguiente se mira
 const WIN = 0.05; // ventanas de 50 ms
 const SILENT_DB = -50; // por debajo: silencio
@@ -74,7 +75,7 @@ export function planTail(pcm, rate) {
   let k = last;
   while (k > 0 && sm[k - 1] < body - DROP_DB) k--;
   const outroSec = ((last + 1 - k) * win) / rate;
-  const fadeSec = outroSec >= MIN_FADE ? Math.min(MAX_FADE, outroSec) : MIN_FADE;
+  const fadeSec = Math.max(MIN_FADE, Math.min(MAX_FADE, outroSec));
   return { trim, fade: Math.min(end, Math.round(fadeSec * rate)) };
 }
 

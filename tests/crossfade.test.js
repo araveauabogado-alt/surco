@@ -48,19 +48,19 @@ function playTwo(e, a, b, headParts = [[10000, 0.5]]) {
 }
 const H = (sec, v) => [sec * 1000, v];
 
-test('automático, final de golpe: funde 1 s y la siguiente empieza en el fundido', () => {
+test('automático, final de golpe: cruce de 3 s y la siguiente empieza en el cruce', () => {
   const e = fakeEngine(true);
   playTwo(e, T('BADモード', 'A'), T('POP VIRUS', 'B'), [H(10, 0.5)]);
-  assert.deepEqual(summary(e), [{ gen: 1, frames: 11000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
+  assert.deepEqual(summary(e), [{ gen: 1, frames: 9000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
   const mixed = e.toWorklet.find((m) => m.gen === 2 && m.type === 'pcm').data;
   assert.ok(Math.abs(mixed[0] - 1) < 0.01); // al inicio domina la que termina
-  assert.ok(Math.abs(mixed[1998] - 0.5) < 0.01); // al final del segundo, la que empieza
+  assert.ok(Math.abs(mixed[5998] - 0.5) < 0.01); // al final del cruce, la que empieza
 });
 
 test('salta el silencio inicial de la siguiente y la hora parte después de él', () => {
   const e = fakeEngine(true);
   playTwo(e, T('A', 'A'), T('B', 'B'), [H(2, 0), H(10, 0.5)]);
-  assert.deepEqual(summary(e), [{ gen: 1, frames: 11000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
+  assert.deepEqual(summary(e), [{ gen: 1, frames: 9000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
   assert.ok(Math.abs(e.next.skip - 2) < 0.06);
 });
 
@@ -73,7 +73,7 @@ test('quita el silencio final de la que termina', () => {
   e.fromMain({ type: 'end', gen: e.cur.gen });
   e.fromMain({ type: 'pcm', gen: e.next.gen, buf: chunk(10000, 0.5) });
   e.fromMain({ type: 'end', gen: e.next.gen });
-  assert.deepEqual(summary(e), [{ gen: 1, frames: 8000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
+  assert.deepEqual(summary(e), [{ gen: 1, frames: 6000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
 });
 
 test('sin fundido dentro del mismo álbum (empalme gapless intacto)', () => {
@@ -85,13 +85,13 @@ test('sin fundido dentro del mismo álbum (empalme gapless intacto)', () => {
 test('lista con «fundir siempre»: funde también dentro del mismo álbum', () => {
   const e = fakeEngine(true, true);
   playTwo(e, T('風街ろまん', 'A'), T('風街ろまん', 'B'));
-  assert.deepEqual(summary(e), [{ gen: 1, frames: 11000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
+  assert.deepEqual(summary(e), [{ gen: 1, frames: 9000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
 });
 
 test('«fundir siempre» con el fundido general apagado: funde igual', () => {
   const e = fakeEngine(false, true);
   playTwo(e, T('風街ろまん', 'A'), T('風街ろまん', 'B'));
-  assert.deepEqual(summary(e), [{ gen: 1, frames: 11000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
+  assert.deepEqual(summary(e), [{ gen: 1, frames: 9000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
 });
 
 test('apagado: todo pasa directo', () => {

@@ -18,32 +18,32 @@ function pcm(parts) {
 }
 const sec = (frames) => frames / RATE;
 
-test('final de golpe: fundido corto, sin quitar nada', () => {
+test('final de golpe: cruce mínimo (3 s), sin quitar nada', () => {
   const p = planTail(pcm([[12, 0.5]]), RATE);
   assert.equal(p.trim, 0);
   assert.equal(sec(p.fade), MIN_FADE);
 });
 
-test('silencio final: se quita y el fundido es corto', () => {
+test('silencio final: se quita y el cruce es el mínimo', () => {
   const p = planTail(pcm([[9, 0.5], [3, 0]]), RATE);
   assert.ok(Math.abs(sec(p.trim) - 3) < 0.06, `quita ~3 s (${sec(p.trim)})`);
   assert.equal(sec(p.fade), MIN_FADE);
 });
 
-test('fade-out propio de 4 s: el fundido lo sigue', () => {
+test('fade-out propio de 4 s: el cruce lo sigue', () => {
   const p = planTail(pcm([[8, 0.5], [4, (x) => 0.5 * (1 - x)]]), RATE);
   assert.ok(sec(p.fade) > 2.8 && sec(p.fade) <= 4.05, `~4 s (${sec(p.fade)})`);
 });
 
-test('fade-out muy largo: máximo 5 s', () => {
-  const p = planTail(pcm([[3, 0.5], [9, (x) => 0.5 * (1 - x)]]), RATE);
+test('fade-out muy largo: máximo 8 s', () => {
+  const p = planTail(pcm([[4, 0.5], [14, (x) => 0.5 * (1 - x)]]), RATE);
   assert.equal(sec(p.fade), MAX_FADE);
 });
 
 test('fade-out y después silencio: quita el silencio y funde sobre el fade-out', () => {
   const p = planTail(pcm([[6, 0.5], [3, (x) => 0.5 * (1 - x)], [3, 0]]), RATE);
   assert.ok(sec(p.trim) > 2.9, `quita el silencio (${sec(p.trim)})`);
-  assert.ok(sec(p.fade) > 1.9 && sec(p.fade) <= 3.05, `~3 s (${sec(p.fade)})`);
+  assert.equal(sec(p.fade), 3); // ~2,5 s de fade-out audible → mínimo 3 s
 });
 
 test('todo silencio: se quita entero, sin fundido', () => {
