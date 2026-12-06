@@ -4,7 +4,7 @@ import { Play, Shuffle } from '../icons.jsx';
 import { fmtLong, matches, nf } from '../util.js';
 
 // Vista «Listas»: la cola actual (editable) y las listas guardadas.
-export default function Playlists({ api, player, playlists, tracksById, coverMeta }) {
+export default function Playlists({ api, player, playlists, tracksById, coverMeta, settings = {}, saveSettings = () => {} }) {
   const [sel, setSel] = useState('queue');
   const [naming, setNaming] = useState(null); // 'save' | 'rename' | 'new'
   const [msg, setMsg] = useState(null);
@@ -105,9 +105,10 @@ export default function Playlists({ api, player, playlists, tracksById, coverMet
                 </span>
               </div>
               <div className="pl-actions">
-                <button className="btn solid small" onClick={() => player.playList(listRows.map((r) => r.id), 0)} disabled={!listRows.length}><Play size={14} /> Reproducir</button>
-                <button className="btn small" onClick={() => { player.setShuffle(true); player.playList(listRows.map((r) => r.id), Math.floor(Math.random() * listRows.length)); }} disabled={!listRows.length}><Shuffle /> Aleatorio</button>
+                <button className="btn solid small" onClick={() => player.playList(listRows.map((r) => r.id), 0, list.id)} disabled={!listRows.length}><Play size={14} /> Reproducir</button>
+                <button className="btn small" onClick={() => { player.setShuffle(true); player.playList(listRows.map((r) => r.id), Math.floor(Math.random() * listRows.length), list.id); }} disabled={!listRows.length}><Shuffle /> Aleatorio</button>
                 <button className="btn small" onClick={() => player.enqueue(listRows.map((r) => r.id), 'end')} disabled={!listRows.length}>A la cola</button>
+                <FadeAlways list={list} settings={settings} saveSettings={saveSettings} />
                 <button className="btn small" onClick={() => setNaming('rename')}>Renombrar</button>
                 <button className="btn small" onClick={async () => { const r = await api.exportPlaylist(list.id); if (r?.ok) say(`Exportada: ${r.file}`); }}>Exportar .m3u8</button>
                 <button className="btn small danger" onClick={async () => { if (confirmDelete(list.name)) { await api.deletePlaylist(list.id); setSel('queue'); } }}>Eliminar</button>
@@ -117,7 +118,7 @@ export default function Playlists({ api, player, playlists, tracksById, coverMet
             <QueueList
               items={filter(listRows)}
               filtered={!!q.trim()}
-              onJump={(i) => player.playList(listRows.map((r) => r.id), i)}
+              onJump={(i) => player.playList(listRows.map((r) => r.id), i, list.id)}
               onMove={(from, to) => {
                 const ids = listRows.map((r) => r.id);
                 const [id] = ids.splice(from, 1);
@@ -137,4 +138,26 @@ export default function Playlists({ api, player, playlists, tracksById, coverMet
 // Eliminar una lista no toca la música; se confirma igual porque no tiene deshacer.
 function confirmDelete(name) {
   return window.confirm(`¿Eliminar la lista «${name}»? La música no se borra.`);
+}
+
+// «Fundir siempre»: en esta lista el fundido automático se aplica también entre pistas
+// del mismo álbum. Solo tiene efecto con el fundido encendido (Ajustes › Reproducción).
+function FadeAlways({ list, settings, saveSettings }) {
+  const ids = settings.fadeAlwaysLists || [];
+  const on = ids.includes(list.id);
+  const fadeOn = settings.crossfade === true || Number(settings.crossfade) > 0;
+  const hint = fadeOn
+    ? 'Funde entre todas las canciones de esta lista, aunque sean del mismo álbum.'
+    : 'Enciende el fundido entre temas en Ajustes › Reproducción para usarlo.';
+  return (
+    <button
+      className={`btn small toggle ${on ? 'on' : ''}`}
+      aria-pressed={on}
+      title={hint}
+      disabled={!fadeOn}
+      onClick={() => saveSettings({ fadeAlwaysLists: on ? ids.filter((x) => x !== list.id) : [...ids, list.id] })}
+    >
+      Fundir siempre
+    </button>
+  );
 }

@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { Engine } from '../src/engine.js';
 
 // Motor sin AudioContext: se registran los mensajes que irían a la ventana de audio.
-function fakeEngine(fadeSec) {
+function fakeEngine(on, always = false) {
   const e = Object.create(Engine.prototype);
   e.rate = 1000;
   e.gen = 0;
-  e.fadeSec = fadeSec;
+  e.setCrossfade(on);
+  e.fadeAlways = always;
   e.cur = null;
   e.next = null;
   e.wantNext = null;
@@ -35,42 +36,71 @@ function summary(e) {
   return out;
 }
 
-function playTwo(e, a, b) {
+// Pista A (12 s a nivel 1, termina de golpe) y luego B (10 s a nivel 0.5).
+function playTwo(e, a, b, headParts = [[10000, 0.5]]) {
   e.cur = e.open(a, 0);
   e.wantNext = b;
-  for (let i = 0; i < 6; i++) e.fromMain({ type: 'pcm', gen: e.cur.gen, buf: chunk(500, 1) });
+  for (let i = 0; i < 24; i++) e.fromMain({ type: 'pcm', gen: e.cur.gen, buf: chunk(500, 1) });
   e.fromMain({ type: 'end', gen: e.cur.gen });
   assert.ok(e.next, 'se abrió la siguiente');
-  for (let i = 0; i < 6; i++) e.fromMain({ type: 'pcm', gen: e.next.gen, buf: chunk(500, 0.5) });
+  for (const [frames, v] of headParts) e.fromMain({ type: 'pcm', gen: e.next.gen, buf: chunk(frames, v) });
   e.fromMain({ type: 'end', gen: e.next.gen });
 }
+const H = (sec, v) => [sec * 1000, v];
 
-test('fundido entre álbumes distintos: retiene 2 s, mezcla y la siguiente empieza en el fundido', () => {
-  const e = fakeEngine(2);
-  playTwo(e, T('BADモード', 'A'), T('POP VIRUS', 'B'));
-  assert.deepEqual(summary(e), [{ gen: 1, frames: 1000 }, 'fin1', { gen: 2, frames: 3000 }, 'fin2']);
+test('automático, final de golpe: funde 1 s y la siguiente empieza en el fundido', () => {
+  const e = fakeEngine(true);
+  playTwo(e, T('BADモード', 'A'), T('POP VIRUS', 'B'), [H(10, 0.5)]);
+  assert.deepEqual(summary(e), [{ gen: 1, frames: 11000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
   const mixed = e.toWorklet.find((m) => m.gen === 2 && m.type === 'pcm').data;
-  // Al inicio domina la que termina; al final del tramo, la que empieza (igual potencia).
-  assert.ok(Math.abs(mixed[0] - 1) < 0.01);
-  assert.ok(Math.abs(mixed[3998] - 0.5) < 0.01);
-  const mid = mixed[2000];
-  assert.ok(Math.abs(mid - (Math.SQRT1_2 * 1 + Math.SQRT1_2 * 0.5)) < 0.01);
+  assert.ok(Math.abs(mixed[0] - 1) < 0.01); // al inicio domina la que termina
+  assert.ok(Math.abs(mixed[1998] - 0.5) < 0.01); // al final del segundo, la que empieza
+});
+
+test('salta el silencio inicial de la siguiente y la hora parte después de él', () => {
+  const e = fakeEngine(true);
+  playTwo(e, T('A', 'A'), T('B', 'B'), [H(2, 0), H(10, 0.5)]);
+  assert.deepEqual(summary(e), [{ gen: 1, frames: 11000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
+  assert.ok(Math.abs(e.next.skip - 2) < 0.06);
+});
+
+test('quita el silencio final de la que termina', () => {
+  const e = fakeEngine(true);
+  e.cur = e.open(T('A', 'A'), 0);
+  e.wantNext = T('B', 'B');
+  for (let i = 0; i < 18; i++) e.fromMain({ type: 'pcm', gen: e.cur.gen, buf: chunk(500, 1) }); // 9 s
+  for (let i = 0; i < 6; i++) e.fromMain({ type: 'pcm', gen: e.cur.gen, buf: chunk(500, 0) }); // 3 s de silencio
+  e.fromMain({ type: 'end', gen: e.cur.gen });
+  e.fromMain({ type: 'pcm', gen: e.next.gen, buf: chunk(10000, 0.5) });
+  e.fromMain({ type: 'end', gen: e.next.gen });
+  assert.deepEqual(summary(e), [{ gen: 1, frames: 8000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
 });
 
 test('sin fundido dentro del mismo álbum (empalme gapless intacto)', () => {
-  const e = fakeEngine(2);
+  const e = fakeEngine(true);
   playTwo(e, T('風街ろまん', 'A'), T('風街ろまん', 'B'));
-  assert.deepEqual(summary(e), [{ gen: 1, frames: 3000 }, 'fin1', { gen: 2, frames: 3000 }, 'fin2']);
+  assert.deepEqual(summary(e), [{ gen: 1, frames: 12000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
+});
+
+test('lista con «fundir siempre»: funde también dentro del mismo álbum', () => {
+  const e = fakeEngine(true, true);
+  playTwo(e, T('風街ろまん', 'A'), T('風街ろまん', 'B'));
+  assert.deepEqual(summary(e), [{ gen: 1, frames: 11000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
 });
 
 test('apagado: todo pasa directo', () => {
-  const e = fakeEngine(0);
+  const e = fakeEngine(false);
   playTwo(e, T('A', 'A'), T('B', 'B'));
-  assert.deepEqual(summary(e), [{ gen: 1, frames: 3000 }, 'fin1', { gen: 2, frames: 3000 }, 'fin2']);
+  assert.deepEqual(summary(e), [{ gen: 1, frames: 12000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
+});
+
+test('ajuste antiguo en segundos: cuenta como encendido', () => {
+  const e = fakeEngine(6);
+  assert.ok(e.fadeSec > 0);
 });
 
 test('si no hay siguiente, lo retenido sale completo', () => {
-  const e = fakeEngine(2);
+  const e = fakeEngine(true);
   e.cur = e.open(T('A', 'A'), 0);
   for (let i = 0; i < 6; i++) e.fromMain({ type: 'pcm', gen: e.cur.gen, buf: chunk(500, 1) });
   e.fromMain({ type: 'end', gen: e.cur.gen });
@@ -78,13 +108,12 @@ test('si no hay siguiente, lo retenido sale completo', () => {
 });
 
 test('la siguiente cambia a una del mismo álbum durante el fundido: se suelta sin mezclar', () => {
-  const e = fakeEngine(2);
+  const e = fakeEngine(true);
   e.cur = e.open(T('A', 'A1'), 0);
   e.wantNext = T('B', 'B1');
   for (let i = 0; i < 6; i++) e.fromMain({ type: 'pcm', gen: e.cur.gen, buf: chunk(500, 1) });
   e.fromMain({ type: 'end', gen: e.cur.gen });
   e.fromMain({ type: 'pcm', gen: e.next.gen, buf: chunk(500, 0.5) });
-  e.node.port.postMessage = ((orig) => (m) => orig(m))(e.node.port.postMessage);
   e.setNext = Engine.prototype.setNext;
   e.ready = Promise.resolve();
   return e.setNext(T('A', 'A2')).then(() => {
@@ -95,12 +124,12 @@ test('la siguiente cambia a una del mismo álbum durante el fundido: se suelta s
 });
 
 test('pista más corta que el fundido', () => {
-  const e = fakeEngine(4);
+  const e = fakeEngine(true);
   e.cur = e.open(T('A', 'A'), 0);
   e.wantNext = T('B', 'B');
-  e.fromMain({ type: 'pcm', gen: e.cur.gen, buf: chunk(1500, 1) });
+  e.fromMain({ type: 'pcm', gen: e.cur.gen, buf: chunk(500, 1) });
   e.fromMain({ type: 'end', gen: e.cur.gen });
-  e.fromMain({ type: 'pcm', gen: e.next.gen, buf: chunk(5000, 0.5) });
+  e.fromMain({ type: 'pcm', gen: e.next.gen, buf: chunk(10000, 0.5) });
   e.fromMain({ type: 'end', gen: e.next.gen });
-  assert.deepEqual(summary(e), ['fin1', { gen: 2, frames: 5000 }, 'fin2']);
+  assert.deepEqual(summary(e), ['fin1', { gen: 2, frames: 10000 }, 'fin2']);
 });

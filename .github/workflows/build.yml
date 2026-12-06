@@ -36,6 +36,11 @@ jobs:
         run: |
           v="v$(node -p "require('./package.json').version")"
           if git ls-remote --exit-code --tags origin "refs/tags/$v" >/dev/null; then echo "$v ya existe"; else git tag "$v" && git push origin "$v"; fi
+          # La versión se crea antes de compilar: si electron-builder la crea al subir,
+          # el instalador y su .blockmap compiten y uno falla («already_exists»).
+          gh release view "$v" >/dev/null 2>&1 || gh release create "$v" --title "$v" --notes "Novedades en CHANGELOG.md"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Compilar y publicar
         run: npx vite build && npx electron-builder --win nsis --x64 --publish ${{ github.ref == 'refs/heads/main' && 'always' || 'never' }}
         env:

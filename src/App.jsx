@@ -117,7 +117,7 @@ export default function App({ api, boot }) {
     else if (cmd.type === 'saveQueue' && player.queue.length) api.createPlaylist(cmd.name, player.queue);
     else if (cmd.type === 'playPlaylist') {
       const l = playlistsRef.current.find((x) => x.id === cmd.id);
-      if (l?.ids.length) player.playList(l.ids.filter((id) => tracksById.has(id)), 0);
+      if (l?.ids.length) player.playList(l.ids.filter((id) => tracksById.has(id)), 0, l.id);
     } else if (cmd.type === 'volume') player.setVolume(Math.max(0, Math.min(1, Number(cmd.value) || 0)));
   };
   useEffect(() => api.onCommand((cmd) => commandRef.current(cmd)), [api]);
@@ -279,7 +279,7 @@ export default function App({ api, boot }) {
             openAlbum={openAlbum}
           />
         )}
-        {!empty && view === 'playlists' && <Playlists api={api} player={player} playlists={playlists} tracksById={tracksById} coverMeta={coverMeta} />}
+        {!empty && view === 'playlists' && <Playlists api={api} player={player} playlists={playlists} tracksById={tracksById} coverMeta={coverMeta} settings={settings} saveSettings={saveSettings} />}
         {!empty && view === 'missing' && <Missing albums={allAlbums} openAlbum={openAlbum} showInFolder={api.showInFolder} />}
         {!empty && view === 'analysis' && <Analysis tracks={tracks} albums={allAlbums} go={go} openAlbum={openAlbum} showInFolder={api.showInFolder} />}
         {!empty && view === 'genres' && <Genres tracks={tracks} albums={allAlbums} rules={settings.genreRules} saveRules={(genreRules) => saveSettings({ genreRules })} openAlbum={openAlbum} showInFolder={api.showInFolder} api={api} />}

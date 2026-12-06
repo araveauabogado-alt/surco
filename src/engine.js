@@ -5,6 +5,7 @@
 // muestra, así que no hay corte entre canciones.
 import { EQ_FREQS } from './eq.js';
 import { albumKey } from './util.js';
+import { HEAD_SEC, HOLD_SEC, STRONG_FADE, planHead, planTail } from './fade.js';
 
 const WORKLET = `
 class SurcoPcm extends AudioWorkletProcessor {
@@ -79,11 +80,14 @@ registerProcessor('surco-pcm', SurcoPcm);
 
 const AHEAD_SECONDS = 6; // cuánto audio se mantiene decodificado por delante
 
-// Fundido entre temas: se retienen los últimos segundos de la pista actual (sin enviarlos
-// a la ventana de audio) y, cuando llega el comienzo de la siguiente, se mezclan ambos con
-// curvas de igual potencia. El tramo mezclado ya cuenta como la pista siguiente, así que
-// la interfaz cambia de canción al empezar el fundido. Entre pistas seguidas del mismo
-// álbum no se funde: siguen sonando sin corte.
+// Fundido entre temas (automático): se retienen los últimos HOLD_SEC segundos de la pista
+// actual (sin enviarlos a la ventana de audio). Al terminar de decodificarla, src/fade.js
+// decide cuánto fundir según cómo termina (silencio final, fade-out propio o final de golpe);
+// al llegar el comienzo de la siguiente se salta su silencio inicial, se acorta el fundido
+// si entra fuerte y se mezclan ambas con curvas de igual potencia. El tramo mezclado ya
+// cuenta como la pista siguiente, así que la interfaz cambia de canción al empezar el
+// fundido. Entre pistas seguidas del mismo álbum no se funde (siguen sin corte), salvo en
+// las listas con «fundir siempre».
 function mixFade(tail, head) {
   const n = tail.length >> 1;
   const out = new Float32Array(Math.max(tail.length, head.length));
@@ -116,7 +120,8 @@ export class Engine {
     this.wantNext = null;
     this.buffered = 0;
     this.paused = true;
-    this.fadeSec = 0;
+    this.fadeSec = 0; // segundos que se retienen del final (0 = fundido apagado)
+    this.fadeAlways = false; // lista con «fundir siempre»: también dentro del mismo álbum
     this.ready = this.init();
   }
 
@@ -209,16 +214,24 @@ export class Engine {
   }
 
   // La pista actual terminó de decodificarse: si corresponde fundir con la siguiente,
-  // queda retenido justo el tramo del fundido; si no, se envía todo y su fin.
+  // se analiza el final, se quita su silencio y queda retenido justo el tramo del fundido;
+  // si no, se envía todo y su fin.
   closeTail(s) {
     const t = s.tail;
     if (!t) return this.node.port.postMessage({ type: 'end', gen: s.gen });
-    const fade = this.fadeWith(s.track, this.wantNext);
-    if (!fade) return this.releaseTail(true);
-    const keep = Math.min(t.frames, fade) * 2;
+    if (!this.fadeWith(s.track, this.wantNext)) return this.releaseTail(true);
     const all = concat(t.parts);
-    if (all.length > keep) this.post(s.gen, all.slice(0, all.length - keep).buffer);
-    t.parts = [all.slice(all.length - keep)];
+    const plan = planTail(all, this.rate);
+    const end = all.length - plan.trim * 2;
+    const keep = Math.min(end, plan.fade * 2);
+    if (end - keep > 0) this.post(s.gen, all.slice(0, end - keep).buffer);
+    if (!keep) {
+      // Solo quedaba silencio: termina ya y la siguiente entra sin fundido.
+      s.tail = null;
+      return this.node.port.postMessage({ type: 'end', gen: s.gen });
+    }
+    t.parts = [all.slice(end - keep, end)];
+    t.rest = end < all.length ? all.slice(end) : null; // silencio final (si al final no se funde)
     t.frames = keep / 2;
     t.closed = true;
     t.head = [];
@@ -232,11 +245,13 @@ export class Engine {
     if (!t) return;
     s.tail = null;
     for (const p of t.parts) this.post(s.gen, p.buffer);
+    if (t.rest) this.post(s.gen, t.rest.buffer);
     if (withEnd && (t.closed || s.ended)) this.node.port.postMessage({ type: 'end', gen: s.gen });
     if (t.head?.length) for (const p of t.head) this.post(this.next.gen, p.buffer);
   }
 
-  // Comienzo de la siguiente: se junta hasta cubrir el fundido y se mezcla.
+  // Comienzo de la siguiente: se junta lo suficiente para ver si empieza con silencio o
+  // entra fuerte, y se mezcla.
   takeHead(n, data, ended = false) {
     const s = this.cur;
     const t = s.tail;
@@ -244,9 +259,18 @@ export class Engine {
       t.head.push(data);
       t.headFrames += data.length / 2;
     }
-    if (t.headFrames < t.frames && !ended) return;
-    const head = concat(t.head);
-    const tail = t.parts[0];
+    if (t.headFrames < Math.max(t.frames, Math.round(HEAD_SEC * this.rate)) && !ended) return;
+    const all = concat(t.head);
+    const hp = planHead(all, this.rate);
+    const head = all.subarray(hp.skip * 2);
+    n.skip = hp.skip / this.rate; // la siguiente empieza después de su silencio inicial
+    let tail = t.parts[0];
+    const strong = Math.round(STRONG_FADE * this.rate) * 2;
+    if (hp.strong && tail.length > strong) {
+      // Entra fuerte: fundido corto; lo anterior de la que termina suena tal cual.
+      this.post(s.gen, tail.slice(0, tail.length - strong).buffer);
+      tail = tail.slice(tail.length - strong);
+    }
     s.tail = null;
     this.node.port.postMessage({ type: 'end', gen: s.gen });
     const mixed = mixFade(tail, head.subarray(0, Math.min(head.length, tail.length)));
@@ -255,15 +279,17 @@ export class Engine {
     if (ended) this.node.port.postMessage({ type: 'end', gen: n.gen });
   }
 
-  // Cuadros de fundido entre dos pistas (0: sin fundido).
+  // ¿Se funde entre estas dos pistas?
   fadeWith(a, b) {
-    if (!(this.fadeSec > 0) || !a || !b) return 0;
-    if (albumKey(a) === albumKey(b)) return 0;
-    return Math.round(this.fadeSec * this.rate);
+    if (!(this.fadeSec > 0) || !a || !b) return false;
+    if (!this.fadeAlways && albumKey(a) === albumKey(b)) return false;
+    return true;
   }
 
-  setCrossfade(sec) {
-    this.fadeSec = Math.max(0, Math.min(12, Number(sec) || 0));
+  // Fundido encendido o apagado (la duración se decide sola en cada cambio de tema).
+  // Acepta también el número de segundos de versiones anteriores (> 0 = encendido).
+  setCrossfade(on) {
+    this.fadeSec = on === true || Number(on) > 0 ? HOLD_SEC : 0;
     // Al apagarlo a mitad de una pista, lo retenido sale ya, en orden.
     const t = this.cur?.tail;
     if (!this.fadeSec && t && !t.closed) {
@@ -293,7 +319,7 @@ export class Engine {
     } else if (m.type === 'started') {
       if (this.next && m.gen === this.next.gen) {
         // La siguiente empezó a sonar justo después de la anterior: cambio de pista sin corte.
-        this.cur = { ...this.next, start: 0 };
+        this.cur = { ...this.next, start: this.next.skip || 0 };
         this.next = null;
         this.played = 0;
         // El reproductor avanza su índice y dice qué pista va después, en el mismo
@@ -451,6 +477,11 @@ export class Engine {
     if (this.seekTo != null) return this.seekTo;
     if (!this.cur && this.held) return this.held.at;
     return this.cur ? this.cur.start + (this.played || 0) / (this.rate || 48000) : 0;
+  }
+
+  // Lista con «fundir siempre»: funde también entre pistas del mismo álbum.
+  setFadeAlways(on) {
+    this.fadeAlways = !!on;
   }
 
   setVolume(v) {

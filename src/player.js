@@ -12,6 +12,7 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState('off'); // off | all | one
   const [error, setError] = useState(null);
+  const [source, setSource] = useState(null); // lista de la que viene la cola (id) o null
   const state = useRef({});
   const counted = useRef(null);
   const lastTime = useRef(0);
@@ -86,8 +87,13 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
   }, [settings.eq, engine]);
 
   useEffect(() => {
-    engine.ready.then(() => engine.setCrossfade(settings.crossfade || 0));
+    engine.ready.then(() => engine.setCrossfade(settings.crossfade || false));
   }, [settings.crossfade, engine]);
+
+  // Listas con «fundir siempre»: también funde entre pistas del mismo álbum.
+  useEffect(() => {
+    engine.ready.then(() => engine.setFadeAlways(!!source && (settings.fadeAlwaysLists || []).includes(source)));
+  }, [source, settings.fadeAlwaysLists, engine]);
 
   // Mantiene preparada la pista siguiente (para el empalme sin silencio).
   useEffect(() => {
@@ -107,8 +113,10 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
     [engine]
   );
 
+  // `from`: id de la lista guardada que se reproduce (para «fundir siempre»).
   const playList = useCallback(
-    (ids, start = 0) => {
+    (ids, start = 0, from = null) => {
+      setSource(from);
       let q = [...ids];
       let i = start;
       if (state.current.shuffle) {
@@ -307,7 +315,7 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
   }, [playing]);
 
-  return { queue, setQueue, index, current, playing, time, duration, volume, shuffle, repeat, error, playList, step, toggle, seek, setVolume, setShuffle, setRepeat, jumpTo, moveItem, removeAt, clearUpcoming, enqueue, restore };
+  return { queue, setQueue, source, index, current, playing, time, duration, volume, shuffle, repeat, error, playList, step, toggle, seek, setVolume, setShuffle, setRepeat, jumpTo, moveItem, removeAt, clearUpcoming, enqueue, restore };
 }
 
 function shuffled(a) {

@@ -333,3 +333,7 @@ select.textinput { padding: 0 8px; }
 .gen-panel { width: 360px; }
 .gen-member { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 2px 0; }
 .gen-album { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+
+/* Botón que se enciende y apaga (p. ej. «Fundir siempre» en Listas) */
+.btn.toggle.on { border-color: var(--accent); color: var(--accent); }
+.btn.toggle.on::before { content: '✓'; }

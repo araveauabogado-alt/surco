@@ -77,7 +77,8 @@ export const DEFAULT_SETTINGS = {
   accentHex: '',
   volume: 0.8,
   replayGain: 'off',
-  crossfade: 0, // segundos de fundido entre temas (0 = apagado)
+  crossfade: false, // fundido automático entre temas (antes: segundos; > 0 = encendido)
+  fadeAlwaysLists: [], // listas que funden siempre, aunque las pistas sean del mismo álbum
   genreRules: { canon: {}, detach: {}, merge: {}, ok: {} }, // Análisis › Géneros: decisiones (nunca se escriben en los archivos)
   closeToTray: false,
   closeAction: null, // 'minimize' | 'tray' | 'quit' (null: según closeToTray, o minimizar)

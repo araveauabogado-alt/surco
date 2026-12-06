@@ -1,5 +1,14 @@
 # Cambios de Surco
 
+## 0.15.0 — 2026-12-06
+- **Fundido entre temas automático:** en Ajustes › Reproducción ahora solo se enciende o se apaga; la duración se decide sola en cada cambio de canción, mirando el audio:
+  - se salta el silencio final de la que termina y el silencio inicial de la siguiente (hasta 4 s);
+  - si la canción ya trae su propio fade-out, el fundido empieza donde empieza a bajar el volumen (hasta 5 s);
+  - si termina de golpe, el fundido es corto (1 s), y si la siguiente entra fuerte, dura 2 s como máximo.
+  Si tenías elegido un tiempo fijo, queda encendido.
+- **«Fundir siempre» en cada lista** (Listas): funde también entre canciones seguidas del mismo álbum, solo al reproducir esa lista. Sin esa opción, las pistas seguidas de un mismo álbum siguen sonando sin corte.
+- Publicación en GitHub: la versión se crea antes de subir el instalador (la 0.14.2 quedó a medias por eso).
+
 ## 0.14.2 — 2026-12-06
 - **Doble clic en el ícono de la bandeja** vuelve a abrir la última ventana que mandaste a la bandeja: la principal o el mini (en su vista y lugar). Un clic ya no hace nada; el clic derecho sigue abriendo el menú.
 - Se quitó el panel pequeño de la bandeja.

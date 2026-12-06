@@ -120,11 +120,11 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
         <span className="note">Usa las etiquetas REPLAYGAIN de tus archivos para igualar el volumen entre pistas o álbumes.</span>
         <div className="chips" style={{ alignItems: 'center', marginTop: 12 }}>
           <span className="dim">Fundido entre temas:</span>
-          {[[0, 'Apagado'], [2, '2 s'], [4, '4 s'], [6, '6 s'], [8, '8 s'], [10, '10 s']].map(([k, l]) => (
-            <button key={k} className={`chip ${(settings.crossfade || 0) === k ? 'on' : ''}`} onClick={() => saveSettings({ crossfade: k })}>{l}</button>
+          {[[false, 'Apagado'], [true, 'Encendido']].map(([k, l]) => (
+            <button key={l} className={`chip ${(settings.crossfade === true || Number(settings.crossfade) > 0) === k ? 'on' : ''}`} onClick={() => saveSettings({ crossfade: k })}>{l}</button>
           ))}
         </div>
-        <span className="note">Mezcla el final de una canción con el comienzo de la siguiente. Nunca se aplica entre pistas seguidas del mismo álbum, que siguen sonando sin corte.</span>
+        <span className="note">Mezcla el final de una canción con el comienzo de la siguiente. La duración se decide sola en cada cambio: salta los silencios, sigue el fade-out propio de la canción (hasta 5 s) y es corto si termina de golpe o la siguiente entra fuerte. No se aplica entre pistas seguidas del mismo álbum, salvo en las listas con «Fundir siempre».</span>
         <Toggle label="Continuar donde quedó" hint="Al abrir Surco (también tras un cierre inesperado) vuelve la última cola, en pausa en la misma posición." on={settings.resumeSession !== false} set={(v) => saveSettings({ resumeSession: v })} />
       </section>
 
