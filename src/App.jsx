@@ -13,7 +13,7 @@ import Missing from './views/Missing.jsx';
 import Analysis from './views/Analysis.jsx';
 import Genres from './views/Genres.jsx';
 import Playlists from './views/Playlists.jsx';
-import { SHORTCUTS, actionFor } from './shortcuts.js';
+import { actionFor } from './shortcuts.js';
 import { usePlayer } from './player.js';
 import { applyTheme } from './theme.js';
 import { albumKey, groupAlbums, isIncomplete, matches } from './util.js';
@@ -183,15 +183,13 @@ export default function App({ api, boot }) {
     setView('album');
   };
 
-  // Atajos de teclado (lista y ayuda en src/shortcuts.js; F1 la muestra).
-  const [help, setHelp] = useState(false);
+  // Atajos de teclado (lista en src/shortcuts.js).
   const searchRef = useRef(null);
   const unmuted = useRef(null);
   const keyCtx = useRef(null);
   keyCtx.current = { player, view };
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape' && help) return setHelp(false);
       const tag = e.target.tagName;
       const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || e.target.isContentEditable;
       // En un botón, Espacio lo pulsa (no pausa la música).
@@ -213,7 +211,6 @@ export default function App({ api, boot }) {
       else if (a.type === 'repeat') p.setRepeat({ off: 'all', all: 'one', one: 'off' }[p.repeat]);
       else if (a.type === 'view') go(a.view);
       else if (a.type === 'back') setView(v === 'album' ? backFromAlbum.current : v === 'artist' ? 'artists' : 'albums');
-      else if (a.type === 'help') setHelp((h) => !h);
       else if (a.type === 'search') {
         if (!['albums', 'artists'].includes(v)) go('albums');
         setTimeout(() => searchRef.current?.focus(), 0);
@@ -222,7 +219,7 @@ export default function App({ api, boot }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [help]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const empty = !tracks.length;
   const title = view === 'album' || view === 'artist' ? '' : TITLES[view];
@@ -245,7 +242,6 @@ export default function App({ api, boot }) {
           </div>
         )}
 
-        {help && <ShortcutHelp close={() => setHelp(false)} />}
         {update?.status === 'ready' && (
           <div className="updbar" role="status">
             <span>Surco {update.version} está lista. Se instala sola al cerrar Surco.</span>
@@ -287,7 +283,7 @@ export default function App({ api, boot }) {
         {!empty && view === 'missing' && <Missing albums={allAlbums} openAlbum={openAlbum} showInFolder={api.showInFolder} />}
         {!empty && view === 'analysis' && <Analysis tracks={tracks} albums={allAlbums} go={go} openAlbum={openAlbum} showInFolder={api.showInFolder} />}
         {!empty && view === 'genres' && <Genres tracks={tracks} albums={allAlbums} rules={settings.genreRules} saveRules={(genreRules) => saveSettings({ genreRules })} openAlbum={openAlbum} showInFolder={api.showInFolder} api={api} />}
-        {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} libInfo={boot.libInfo} trackCount={tracks.length} about={{ version: boot.version, versions: boot.versions }} showHelp={() => setHelp(true)} update={update} />}
+        {view === 'settings' && <Settings api={api} settings={settings} saveSettings={saveSettings} setSettings={setSettings} accent={accent} platform={boot.platform} scan={scan} libInfo={boot.libInfo} trackCount={tracks.length} about={{ version: boot.version, versions: boot.versions }} update={update} />}
         </ErrorBoundary>
       </main>
       <PlayerBar p={player} onOpenAlbum={(t) => openAlbum(albumKey(t))} onMini={() => api.openMini()} onEq={() => setEqOpen((o) => !o)} eqOn={!!settings.eq?.on} eqOpen={eqOpen} />
@@ -305,32 +301,5 @@ export default function App({ api, boot }) {
       )}
     </div>
     </CoverMeta.Provider>
-  );
-}
-
-// Ayuda de atajos (F1).
-function ShortcutHelp({ close }) {
-  return (
-    <div className="kbhelp" role="dialog" aria-modal="true" aria-label="Atajos de teclado" onClick={close}>
-      <div className="kbcard" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ margin: 0 }}>Atajos de teclado</h2>
-          <button className="btn small" onClick={close} autoFocus>Cerrar</button>
-        </div>
-        <div className="kbcols">
-          {SHORTCUTS.map(([group, rows]) => (
-            <div key={group}>
-              <h3>{group}</h3>
-              {rows.map(([k, d]) => (
-                <div className="kbrow" key={k}>
-                  <kbd>{k}</kbd>
-                  <span>{d}</span>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
   );
 }

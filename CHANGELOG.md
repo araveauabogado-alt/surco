@@ -4,6 +4,7 @@
 - **Íconos de archivo por formato:** con Surco como programa para abrir audio, cada formato tiene su propio ícono en el Explorador, cada uno de un color: MP3 ámbar, FLAC cielo, ALAC lavanda, M4A rosa, AAC coral, OGG menta, OPUS lima, WAV turquesa, AIFF/AIF amarillo, WMA índigo, APE rojo y WV violeta. Desde 48 px llevan el nombre del formato; en la vista Detalles se distinguen por el color. La columna «Tipo» dice, por ejemplo, «Audio FLAC (Surco)».
 - Cada formato se registra con su propio identificador en Windows. Los formatos que ya abrían con Surco siguen funcionando, pero para ver el ícono nuevo hay que volver a elegir Surco una vez en Configuración de Windows (Ajustes › Programa predeterminado avisa cuáles faltan).
 - Los íconos se generan con `scripts/fileicons/generar.py`.
+- Se quitó la ayuda de atajos (F1) y su botón en Ajustes. Los atajos de teclado siguen funcionando.
 
 ## 0.13.0 — 2026-12-04
 - **Análisis** (Ctrl+4) reemplaza a «Datos faltantes» en la barra lateral: es un menú desplegable con **Resumen**, **Géneros** y **Datos faltantes**. El conteo de pistas incompletas (al lado y en el pie de la barra) solo se ve con el menú abierto.

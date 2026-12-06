@@ -1,4 +1,4 @@
-// Atajos de teclado de la ventana principal. La lista también alimenta la ayuda (F1).
+// Atajos de teclado de la ventana principal (la lista documenta los que hay; no se muestra en la app).
 export const SHORTCUTS = [
   ['Reproducción', [
     ['Espacio', 'Reproducir / pausar'],
@@ -21,8 +21,7 @@ export const SHORTCUTS = [
     ['Ctrl + 3', 'Listas'],
     ['Ctrl + 4', 'Análisis'],
     ['Ctrl + ,', 'Ajustes'],
-    ['Alt + ←', 'Volver'],
-    ['F1', 'Esta ayuda']
+    ['Alt + ←', 'Volver']
   ]],
   ['Cola y listas', [
     ['Enter', 'Reproducir la pista elegida'],
@@ -36,7 +35,6 @@ const VIEWS = { Digit1: 'albums', Digit2: 'artists', Digit3: 'playlists', Digit4
 // Devuelve la acción para un evento de teclado, o null. `typing` = el foco está en un campo.
 export function actionFor(e, typing) {
   const ctrl = e.ctrlKey || e.metaKey;
-  if (e.key === 'F1') return { type: 'help' };
   if (ctrl && !e.altKey && e.code === 'KeyF') return { type: 'search' };
   if (typing) return null;
   if (e.code === 'Space' && !ctrl && !e.altKey) return { type: 'toggle' };

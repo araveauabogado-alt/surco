@@ -14,7 +14,7 @@ function Toggle({ label, hint, on, set }) {
   );
 }
 
-export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan, libInfo, trackCount, about, showHelp, update }) {
+export default function Settings({ api, settings, saveSettings, setSettings, accent, platform, scan, libInfo, trackCount, about, update }) {
   const closeAction = settings.closeAction || (settings.closeToTray ? 'tray' : 'minimize');
   const [backupMsg, setBackupMsg] = useState(null);
   const mode = settings.accentMode || 'auto';
@@ -176,7 +176,6 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
           ) : (
             <button className="btn" onClick={() => api.checkUpdate()} disabled={update?.status === 'dev' || update?.status === 'checking' || update?.status === 'downloading'}>Buscar actualizaciones</button>
           )}
-          <button className="btn" onClick={showHelp}>Atajos de teclado (F1)</button>
           <button className="btn" onClick={() => api.openExternal?.('https://github.com/araveauabogado-alt/surco/blob/main/CHANGELOG.md')}>Novedades de cada versión</button>
         </div>
       </section>
