@@ -873,6 +873,9 @@ function saveMiniPlace() {
 }
 
 // «×» del mini: lo mismo que la «×» de la ventana principal (Ajustes › Ventanas).
+// Última vista que se mandó a la bandeja (doble clic en el ícono la vuelve a abrir).
+let lastView = 'main';
+
 let miniToTray = false;
 function miniToTrayClose() {
   if (!miniWin) return;
@@ -883,7 +886,22 @@ function miniToTrayClose() {
     return app.quit();
   }
   miniToTray = true;
+  lastView = 'mini';
   miniWin.close();
+}
+
+// Doble clic en el ícono de la bandeja: vuelve la ventana que estaba abierta
+// (la principal o el mini, en su última vista y lugar).
+function restoreLastView() {
+  if (trayWin?.isVisible()) trayWin.hide();
+  if (miniWin && !miniWin.isDestroyed()) {
+    if (miniWin.isMinimized()) miniWin.restore();
+    miniWin.show();
+    miniWin.focus();
+    return;
+  }
+  if (lastView === 'mini') return openMini();
+  showMain();
 }
 
 function toggleTrayPopup() {
@@ -970,7 +988,17 @@ async function refreshTrayIcon() {
 
 async function createTray() {
   tray = new Tray(trayImage(await taskbarIsLight()));
-  tray.on('click', toggleTrayPopup);
+  // Un clic abre el panel; doble clic vuelve a la última ventana. El clic simple espera
+  // un momento para no abrir y cerrar el panel en cada doble clic.
+  let clickTimer = null;
+  tray.on('click', () => {
+    clearTimeout(clickTimer);
+    clickTimer = setTimeout(toggleTrayPopup, 250);
+  });
+  tray.on('double-click', () => {
+    clearTimeout(clickTimer);
+    restoreLastView();
+  });
   updateTray();
 }
 
@@ -996,6 +1024,7 @@ async function createWindow() {
     e.preventDefault();
     if (action === 'tray') {
       // Solo queda el ícono de la bandeja (al ocultarla, Windows quita su botón).
+      lastView = 'main';
       win.hide();
     } else win.minimize();
   });

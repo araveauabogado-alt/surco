@@ -1,5 +1,8 @@
 # Cambios de Surco
 
+## 0.14.2 — 2026-12-06
+- **Doble clic en el ícono de la bandeja** vuelve a abrir la última ventana que mandaste a la bandeja: la principal o el mini (en su vista y lugar). Un clic sigue abriendo el panel pequeño.
+
 ## 0.14.1 — 2026-12-06
 Ventanas más coherentes:
 - **Una sola vista a la vez:** «Abrir Surco» y «Abrir biblioteca» desde la bandeja cierran el mini antes de mostrar la ventana principal (antes quedaban las dos abiertas).
