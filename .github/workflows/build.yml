@@ -29,6 +29,13 @@ jobs:
         shell: bash
         run: |
           for f in tests/*.test.js; do node --test "$f" || exit 1; done
+      - name: Etiqueta de la versión
+        # GitHub ya no acepta publicar una versión cuya etiqueta no existe.
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$v" >/dev/null; then echo "$v ya existe"; else git tag "$v" && git push origin "$v"; fi
       - name: Compilar y publicar
         run: npx vite build && npx electron-builder --win nsis --x64 --publish ${{ github.ref == 'refs/heads/main' && 'always' || 'never' }}
         env:
