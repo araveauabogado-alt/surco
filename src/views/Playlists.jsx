@@ -89,7 +89,7 @@ export default function Playlists({ api, player, playlists, tracksById, coverMet
               </div>
             </div>
             {queueRows.length > 8 && searchBox}
-            <QueueList items={filter(queueRows)} filtered={!!q.trim()} current={player.index} onJump={player.jumpTo} onMove={player.moveItem} onRemove={player.removeAt} empty="La cola está vacía. Reproduce un álbum o usa «Agregar a…» → cola." />
+            <QueueList items={filter(queueRows)} filtered={!!q.trim()} current={player.index} onJump={player.jumpTo} onMove={player.moveItem} onRemove={player.removeAt} empty="La cola está vacía. Reproduce un álbum o usa «Agregar a…» › «Al final de la cola»." />
           </>
         ) : (
           <>
@@ -126,7 +126,7 @@ export default function Playlists({ api, player, playlists, tracksById, coverMet
                 api.setPlaylist(list.id, ids);
               }}
               onRemove={(i) => api.setPlaylist(list.id, listRows.filter((_, k) => k !== i).map((r) => r.id))}
-              empty="Lista vacía. Agrega pistas desde un álbum o desde Edición masiva con «Agregar a…»."
+              empty="Lista vacía. Agrega pistas desde un álbum con «Agregar a…»."
             />
           </>
         )}

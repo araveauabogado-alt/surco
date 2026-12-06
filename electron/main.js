@@ -465,7 +465,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('folders:add', async () => {
-    const res = await dialog.showOpenDialog(win, { title: 'Añadir carpeta de música', properties: ['openDirectory', 'multiSelections'] });
+    const res = await dialog.showOpenDialog(win, { title: 'Agregar carpeta de música', properties: ['openDirectory', 'multiSelections'] });
     if (res.canceled) return settings.data;
     const folders = [...new Set([...settings.data.folders, ...res.filePaths.map((p) => path.resolve(p))])];
     const data = await settings.update({ folders });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NameField } from './QueueList.jsx';
 
 // Botón «Agregar a…»: a la cola (a continuación / al final), a una lista guardada o a
-// una lista nueva. Se usa en el álbum y en Edición masiva.
+// una lista nueva.
 export default function AddMenu({ ids, api, player, playlists, small = false, label = 'Agregar a…' }) {
   const [open, setOpen] = useState(false);
   const [naming, setNaming] = useState(false);

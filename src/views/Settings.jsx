@@ -32,7 +32,7 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
           </div>
         ))}
         <div style={{ display: 'flex', gap: 10 }}>
-          <button className="btn" onClick={async () => setSettings(await api.addFolder())}>+ Añadir carpeta</button>
+          <button className="btn" onClick={async () => setSettings(await api.addFolder())}>+ Agregar carpeta</button>
           <button className="btn" disabled={!settings.folders.length || scan?.running} onClick={() => api.scan()}>{scan?.running ? 'Leyendo…' : 'Volver a leer todo'}</button>
         </div>
         {scan && !scan.running && scan.errors?.length > 0 && (
@@ -136,7 +136,7 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
             <button key={k} className={`chip ${closeAction === k ? 'on' : ''}`} onClick={() => saveSettings({ closeAction: k })}>{l}</button>
           ))}
         </div>
-        <span className="note">Al minimizar o pasar a la bandeja la música no se detiene. Para salir del todo, usa «Salir» en el menú del ícono de la bandeja.</span>
+        <span className="note">Al minimizar o pasar a la bandeja la música no se detiene. Para salir del todo, haz clic derecho en el ícono de la bandeja y elige «Salir».</span>
         <Toggle label="Reproductor mini siempre encima" hint="También se cambia con la chincheta del mini o con Ctrl+Alt+T." on={settings.miniPinned} set={(v) => api.pinMini(v)} />
       </section>
 

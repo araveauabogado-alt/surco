@@ -66,22 +66,22 @@ def hoja(size, etiqueta, color, fuente):
     d = ImageDraw.Draw(img)
     # Pliegue.
     d.polygon([(x1 - pl, y0), (x1 - pl, y0 + pl), (x1, y0 + pl)], fill=BORDE)
-    # Símbolo de Surco (proporciones de build/brand/surco-symbol.svg): dos surcos, centro y púa.
+    # Símbolo de Surco (surco-icon 03, proporciones de build/brand/surco-symbol.svg): dos surcos, centro y púa.
     z0, z1 = y0 + 12 * u, fb - 10 * u
     cy = (z0 + z1) / 2 + 8 * u
     cx = (x0 + x1) / 2 - (pl / 6 if not chico else 6 * u)
-    k = (z1 - z0) * 0.9 / (2 * 179)  # radio exterior en el svg: 151 + 14
-    trazo = 28 * k
+    k = (z1 - z0) * 0.9 / (2 * 181)  # radio exterior en el svg: 149 + 16
+    trazo = 32 * k
     if chico:
         trazo = max(trazo, (1.0 if size <= 20 else 1.4) * SS)
     # En 16–20 px los dos surcos se funden: queda uno solo y el centro.
-    for rr in ((151,) if size <= 20 else (151, 81)):
+    for rr in ((149,) if size <= 20 else (149, 80)):
         R = rr * k
         d.ellipse((cx - R, cy - R, cx + R, cy + R), outline='#FFFFFF', width=int(round(trazo)))
-    p = (0.75 * SS if size <= 20 else max(28 * k, 1.4 * SS)) if chico else 28 * k
+    p = (0.75 * SS if size <= 20 else max(29 * k, 1.4 * SS)) if chico else 29 * k
     d.ellipse((cx - p, cy - p, cx + p, cy + p), fill='#FFFFFF')
     if not chico:
-        bx, by = cx + (150.5 - 256) * k, cy + (73.3 - 256) * k
+        bx, by = cx + (151.5 - 256) * k, cy + (77.5 - 256) * k
         d.ellipse((bx - p, by - p, bx + p, by + p), fill=color)
         tam = (54 if len(etiqueta) <= 3 else 46) * u
         f = ImageFont.truetype(fuente, int(tam))

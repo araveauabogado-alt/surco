@@ -266,8 +266,8 @@ export default function App({ api, boot }) {
         {empty && view !== 'settings' && (
           <div className="empty">
             <h2>{scan?.running ? 'Leyendo tu música…' : 'Tu biblioteca está vacía'}</h2>
-            <span>{scan?.running ? 'Los álbumes aparecerán aquí en cuanto termine.' : 'Añade la carpeta donde guardas tu música. Surco la leerá y la mantendrá al día.'}</span>
-            {!scan?.running && <button className="btn primary" onClick={async () => setSettings(await api.addFolder())}>Añadir carpeta</button>}
+            <span>{scan?.running ? 'Los álbumes aparecerán aquí en cuanto termine.' : 'Agrega la carpeta donde guardas tu música. Surco la leerá y la mantendrá al día.'}</span>
+            {!scan?.running && <button className="btn primary" onClick={async () => setSettings(await api.addFolder())}>Agregar carpeta</button>}
           </div>
         )}
 

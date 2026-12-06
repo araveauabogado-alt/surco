@@ -62,7 +62,7 @@ export default function PlayerBar({ p, onOpenAlbum, onMini, onEq, eqOn, eqOpen }
       </div>
       <div className="right">
         {t && <span className="fmt">{t.format}</span>}
-        <div className={`volwheel ${volTip ? 'active' : ''}`} onWheel={onWheel} title="Gira la rueda para cambiar el volumen (Shift: de a 1 %)">
+        <div className={`volwheel ${volTip ? 'active' : ''}`} onWheel={onWheel} title="Gira la rueda para cambiar el volumen (con Shift, de a 1 %)">
           <Volume />
           <span className="voltrack">
             <input className="range" type="range" min="0" max="1" step="0.01" value={p.volume} style={{ '--p': p.volume * 100 + '%' }} onChange={(e) => p.setVolume(Number(e.target.value))} aria-label="Volumen" />

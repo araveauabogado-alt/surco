@@ -1,5 +1,9 @@
 # Cambios de Surco
 
+## 0.16.0 — 2026-12-06
+- **Logo nuevo** (surco-icon 03, de Antonio): en la barra lateral, Acerca de, la pantalla de inicio, el ícono del programa y del acceso directo, la bandeja y los íconos de colores de cada formato de audio.
+- **Textos revisados:** «Agregar» en vez de «Añadir» en toda la interfaz; la lista vacía ya no menciona Edición masiva (se quitó en la 0.11.0); la cola vacía explica dónde está «Al final de la cola»; Ajustes explica que para salir del todo es clic derecho en el ícono de la bandeja › «Salir».
+
 ## 0.15.1 — 2026-12-06
 - **Crossfade más largo:** las canciones ahora siempre se cruzan entre **3 y 8 s** (antes de 1 a 5 s). Termina de golpe → 3 s; trae su propio fade-out → lo sigue, hasta 8 s; la siguiente entra fuerte → 4 s como máximo.
 - **«Fundir siempre» corregido:** ahora funde aunque el fundido general esté apagado (antes el botón quedaba desactivado), y también si la cola se retomó al abrir Surco o tiene exactamente las mismas canciones de la lista. La cola recuerda de qué lista viene.
