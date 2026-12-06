@@ -143,9 +143,23 @@ export default function App({ api, boot }) {
       index: Math.max(0, q.indexOf(cur)),
       time: cur && !String(cur).startsWith('ext:') ? player.time || 0 : 0,
       shuffle: player.shuffle,
-      repeat: player.repeat
+      repeat: player.repeat,
+      source: player.source || null
     });
-  }, [player.queue, player.index, player.shuffle, player.repeat, timeBucket, player.playing, api]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [player.queue, player.index, player.shuffle, player.repeat, player.source, timeBucket, player.playing, api]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // «Fundir siempre»: la cola viene de esa lista, o tiene exactamente sus mismas pistas
+  // (p. ej. una cola retomada de antes o armada a mano con la lista).
+  const fadeAlwaysOn = useMemo(() => {
+    const ids = settings.fadeAlwaysLists || [];
+    if (!ids.length || !player.queue.length) return false;
+    if (player.source) return ids.includes(player.source);
+    const q = new Set(player.queue);
+    return playlists.some((l) => ids.includes(l.id) && l.ids?.length === q.size && l.ids.every((id) => q.has(id)));
+  }, [settings.fadeAlwaysLists, player.source, player.queue, playlists]);
+  useEffect(() => {
+    player.setFadeAlways(fadeAlwaysOn);
+  }, [fadeAlwaysOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Abrir archivos desde el Explorador: se reproducen en una cola nueva.
   const openFiles = useRef(null);

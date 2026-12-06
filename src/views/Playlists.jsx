@@ -140,21 +140,17 @@ function confirmDelete(name) {
   return window.confirm(`¿Eliminar la lista «${name}»? La música no se borra.`);
 }
 
-// «Fundir siempre»: en esta lista el fundido automático se aplica también entre pistas
-// del mismo álbum. Solo tiene efecto con el fundido encendido (Ajustes › Reproducción).
+// «Fundir siempre»: al reproducir esta lista, el fundido automático se aplica entre todas
+// sus pistas (también del mismo álbum), aunque el fundido general esté apagado.
 function FadeAlways({ list, settings, saveSettings }) {
   const ids = settings.fadeAlwaysLists || [];
   const on = ids.includes(list.id);
-  const fadeOn = settings.crossfade === true || Number(settings.crossfade) > 0;
-  const hint = fadeOn
-    ? 'Funde entre todas las canciones de esta lista, aunque sean del mismo álbum.'
-    : 'Enciende el fundido entre temas en Ajustes › Reproducción para usarlo.';
+  const hint = 'Funde siempre entre las canciones de esta lista, aunque sean del mismo álbum y aunque el fundido general esté apagado.';
   return (
     <button
       className={`btn small toggle ${on ? 'on' : ''}`}
       aria-pressed={on}
       title={hint}
-      disabled={!fadeOn}
       onClick={() => saveSettings({ fadeAlwaysLists: on ? ids.filter((x) => x !== list.id) : [...ids, list.id] })}
     >
       Fundir siempre

@@ -1,5 +1,8 @@
 # Cambios de Surco
 
+## 0.15.1 — 2026-12-06
+- **«Fundir siempre» corregido:** ahora funde aunque el fundido general esté apagado (antes el botón quedaba desactivado), y también si la cola se retomó al abrir Surco o tiene exactamente las mismas canciones de la lista. La cola recuerda de qué lista viene.
+
 ## 0.15.0 — 2026-12-06
 - **Fundido entre temas automático:** en Ajustes › Reproducción ahora solo se enciende o se apaga; la duración se decide sola en cada cambio de canción, mirando el audio:
   - se salta el silencio final de la que termina y el silencio inicial de la siguiente (hasta 4 s);

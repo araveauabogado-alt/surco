@@ -90,10 +90,8 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
     engine.ready.then(() => engine.setCrossfade(settings.crossfade || false));
   }, [settings.crossfade, engine]);
 
-  // Listas con «fundir siempre»: también funde entre pistas del mismo álbum.
-  useEffect(() => {
-    engine.ready.then(() => engine.setFadeAlways(!!source && (settings.fadeAlwaysLists || []).includes(source)));
-  }, [source, settings.fadeAlwaysLists, engine]);
+  // Lista con «fundir siempre» activa (lo decide App, que conoce las listas).
+  const setFadeAlways = useCallback((on) => engine.ready.then(() => engine.setFadeAlways(on)), [engine]);
 
   // Mantiene preparada la pista siguiente (para el empalme sin silencio).
   useEffect(() => {
@@ -169,6 +167,7 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
       if (i < 0) i = Math.min(Math.max(0, s.index), q.length - 1);
       const sh = !!s.shuffle;
       const r = ['off', 'all', 'one'].includes(s.repeat) ? s.repeat : 'off';
+      setSource(typeof s.source === 'string' ? s.source : null);
       state.current = { ...state.current, queue: q, index: i, shuffle: sh, repeat: r };
       setShuffle(sh);
       setRepeat(r);
@@ -315,7 +314,7 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
   }, [playing]);
 
-  return { queue, setQueue, source, index, current, playing, time, duration, volume, shuffle, repeat, error, playList, step, toggle, seek, setVolume, setShuffle, setRepeat, jumpTo, moveItem, removeAt, clearUpcoming, enqueue, restore };
+  return { queue, setQueue, source, setFadeAlways, index, current, playing, time, duration, volume, shuffle, repeat, error, playList, step, toggle, seek, setVolume, setShuffle, setRepeat, jumpTo, moveItem, removeAt, clearUpcoming, enqueue, restore };
 }
 
 function shuffled(a) {

@@ -8,7 +8,7 @@ function fakeEngine(on, always = false) {
   e.rate = 1000;
   e.gen = 0;
   e.setCrossfade(on);
-  e.fadeAlways = always;
+  e.setFadeAlways(always);
   e.cur = null;
   e.next = null;
   e.wantNext = null;
@@ -84,6 +84,12 @@ test('sin fundido dentro del mismo álbum (empalme gapless intacto)', () => {
 
 test('lista con «fundir siempre»: funde también dentro del mismo álbum', () => {
   const e = fakeEngine(true, true);
+  playTwo(e, T('風街ろまん', 'A'), T('風街ろまん', 'B'));
+  assert.deepEqual(summary(e), [{ gen: 1, frames: 11000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
+});
+
+test('«fundir siempre» con el fundido general apagado: funde igual', () => {
+  const e = fakeEngine(false, true);
   playTwo(e, T('風街ろまん', 'A'), T('風街ろまん', 'B'));
   assert.deepEqual(summary(e), [{ gen: 1, frames: 11000 }, 'fin1', { gen: 2, frames: 10000 }, 'fin2']);
 });

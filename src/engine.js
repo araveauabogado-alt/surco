@@ -289,7 +289,19 @@ export class Engine {
   // Fundido encendido o apagado (la duración se decide sola en cada cambio de tema).
   // Acepta también el número de segundos de versiones anteriores (> 0 = encendido).
   setCrossfade(on) {
-    this.fadeSec = on === true || Number(on) > 0 ? HOLD_SEC : 0;
+    this.fadeOn = on === true || Number(on) > 0;
+    this.applyFade();
+  }
+
+  // Lista con «fundir siempre»: funde entre todas sus pistas (también del mismo álbum),
+  // aunque el fundido general esté apagado.
+  setFadeAlways(on) {
+    this.fadeAlways = !!on;
+    this.applyFade();
+  }
+
+  applyFade() {
+    this.fadeSec = this.fadeOn || this.fadeAlways ? HOLD_SEC : 0;
     // Al apagarlo a mitad de una pista, lo retenido sale ya, en orden.
     const t = this.cur?.tail;
     if (!this.fadeSec && t && !t.closed) {
@@ -477,11 +489,6 @@ export class Engine {
     if (this.seekTo != null) return this.seekTo;
     if (!this.cur && this.held) return this.held.at;
     return this.cur ? this.cur.start + (this.played || 0) / (this.rate || 48000) : 0;
-  }
-
-  // Lista con «fundir siempre»: funde también entre pistas del mismo álbum.
-  setFadeAlways(on) {
-    this.fadeAlways = !!on;
   }
 
   setVolume(v) {
