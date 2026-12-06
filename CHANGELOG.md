@@ -1,7 +1,7 @@
 # Cambios de Surco
 
 ## 0.14.2 — 2026-12-06
-- **Doble clic en el ícono de la bandeja** vuelve a abrir la última ventana que mandaste a la bandeja: la principal o el mini (en su vista y lugar). Un clic sigue abriendo el panel pequeño.
+- **Doble clic en el ícono de la bandeja** vuelve a abrir la última ventana que mandaste a la bandeja: la principal o el mini (en su vista y lugar). Un clic ya no hace nada (antes abría el panel pequeño); el clic derecho sigue abriendo el menú.
 
 ## 0.14.1 — 2026-12-06
 Ventanas más coherentes:

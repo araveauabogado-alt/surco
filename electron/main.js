@@ -988,17 +988,9 @@ async function refreshTrayIcon() {
 
 async function createTray() {
   tray = new Tray(trayImage(await taskbarIsLight()));
-  // Un clic abre el panel; doble clic vuelve a la última ventana. El clic simple espera
-  // un momento para no abrir y cerrar el panel en cada doble clic.
-  let clickTimer = null;
-  tray.on('click', () => {
-    clearTimeout(clickTimer);
-    clickTimer = setTimeout(toggleTrayPopup, 250);
-  });
-  tray.on('double-click', () => {
-    clearTimeout(clickTimer);
-    restoreLastView();
-  });
+  // Un clic no hace nada (pedido de Antonio); doble clic vuelve a la última ventana;
+  // clic derecho abre el menú.
+  tray.on('double-click', restoreLastView);
   updateTray();
 }
 
