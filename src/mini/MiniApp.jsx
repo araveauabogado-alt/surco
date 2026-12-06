@@ -31,6 +31,9 @@ export default function MiniApp({ api, boot }) {
   const cmd = (type, extra) => api.command({ type, ...extra });
   const pinned = settings.miniPinned;
   const bar = settings.miniLayout === 'bar';
+  // La «×» hace lo mismo que en la ventana principal (Ajustes › Ventanas › Al cerrar la ventana).
+  const closeWhat = settings.closeAction || (settings.closeToTray ? 'tray' : 'minimize');
+  const closeHint = { tray: 'Enviar a la bandeja (la música sigue)', minimize: 'Minimizar (la música sigue)', quit: 'Salir de Surco' }[closeWhat] || 'Enviar a la bandeja (la música sigue)';
   // Cambio de vista: el contenido se desvanece, la ventana cambia de forma y la
   // vista nueva entra con una animación corta (ver .mini.leaving / .mini-in).
   const [leaving, setLeaving] = useState(false);
@@ -105,11 +108,9 @@ export default function MiniApp({ api, boot }) {
       <button className="mini-ic" onClick={() => api.closeMini()} title="Volver a la ventana completa (Ctrl+Alt+M)" aria-label="Expandir">
         <I d={EXPAND} size={14} />
       </button>
-      {!bar && (
-        <button className="mini-ic" onClick={() => api.miniToTray()} title="Enviar a la bandeja (la música sigue)" aria-label="Enviar a la bandeja">
-          <I d={CLOSE} size={14} />
-        </button>
-      )}
+      <button className="mini-ic" onClick={() => api.miniToTray()} title={closeHint} aria-label={closeHint}>
+        <I d={CLOSE} size={14} />
+      </button>
     </div>
   );
 

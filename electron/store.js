@@ -104,9 +104,13 @@ export class Settings {
     for (const k of OBSOLETE) delete this.data[k];
     return this.data;
   }
+  // Las escrituras van en fila: dos cambios seguidos (p. ej. ubicación del mini y vista)
+  // usaban el mismo archivo temporal y el segundo fallaba.
   async update(patch) {
     this.data = { ...this.data, ...patch };
-    await writeJson(this.file, this.data);
+    const write = () => writeJson(this.file, this.data);
+    this.writing = (this.writing || Promise.resolve()).then(write, write);
+    await this.writing;
     return this.data;
   }
 }

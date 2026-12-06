@@ -13,6 +13,7 @@ import { DecodeStream } from './decoder.js';
 import { Transcoder, needsTranscode } from './transcode.js';
 import { Plays } from './plays.js';
 import { Playlists, pathKey, readM3u, toM3u8 } from './playlists.js';
+import { clampToArea, miniCloseAction, placePatch, savedPlace } from './miniplace.js';
 import { audioArgs, register as registerDefaults, status as defaultsStatus, unregister as unregisterDefaults } from './defaults.js';
 import { readTrack, sha1 } from './reader.js';
 import { startUpdater } from './updater.js';
@@ -613,6 +614,7 @@ function registerIpc() {
     return pinned;
   });
   ipcMain.handle('mini:layout', async (_e, layout) => {
+    saveMiniPlace(); // ubicación de la vista que se deja
     await settings.update({ miniLayout: layout });
     await animateMiniLayout(layout);
     broadcast('settings:changed', settings.data);
@@ -741,6 +743,7 @@ function animateMiniLayout(layout, ms = 240) {
         miniWin.setBounds(to);
         applyMiniConstraints(layout);
         log.info('mini', layout, JSON.stringify(miniWin.getBounds()));
+        saveMiniPlace();
       }
       resolve();
     };
@@ -758,11 +761,8 @@ function animateMiniLayout(layout, ms = 240) {
   });
 }
 
-function closeAction() {
-  const a = settings.data.closeAction;
-  if (a === 'minimize' || a === 'tray' || a === 'quit') return a;
-  return settings.data.closeToTray ? 'tray' : 'minimize';
-}
+// La «×» de la ventana principal y la del mini hacen lo mismo (Ajustes › Ventanas).
+const closeAction = () => miniCloseAction(settings.data);
 
 function loadRoute(w, hash) {
   if (isDev) return w.loadURL(`${process.env.SURCO_DEV_URL}#${hash}`);
@@ -780,6 +780,11 @@ function iconPath() {
 // dejaba en Windows un botón fantasma que no hacía nada.
 function showMain() {
   if (!win) return;
+  // Una sola vista a la vez: si el mini está abierto, se cierra y su cierre muestra la ventana.
+  if (miniWin && !miniWin.isDestroyed()) {
+    miniWin.close();
+    return;
+  }
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -791,12 +796,15 @@ function openMini() {
     miniWin.focus();
     return;
   }
-  const b = settings.data.miniBounds;
+  const layout = settings.data.miniLayout === 'bar' ? 'bar' : 'card';
+  const place = savedPlace(settings.data, layout);
+  const size = miniTargetSize(layout);
   miniWin = new BrowserWindow({
-    width: MINI_BASE.w,
-    height: MINI_BASE.h,
-    x: b?.x,
-    y: b?.y,
+    width: size.width,
+    height: size.height,
+    x: place?.x,
+    y: place?.y,
+    show: false,
     frame: false,
     resizable: true,
     thickFrame: true,
@@ -809,13 +817,13 @@ function openMini() {
     webPreferences: webPreferences()
   });
   miniWin.setAlwaysOnTop(!!settings.data.miniPinned, 'floating');
-  applyMiniLayout(settings.data.miniLayout);
-  // Si quedó parcialmente fuera de la pantalla (otro monitor, otro tamaño), se acomoda.
-  const bounds = miniWin.getBounds();
-  const area = screen.getDisplayMatching(bounds).workArea;
-  const x = Math.min(Math.max(bounds.x, area.x), area.x + area.width - bounds.width);
-  const y = Math.min(Math.max(bounds.y, area.y), area.y + area.height - bounds.height);
-  if (x !== bounds.x || y !== bounds.y) miniWin.setPosition(x, y);
+  applyMiniConstraints(layout);
+  // Mismo lugar que la última vez en esta vista; solo se corrige si quedaría fuera
+  // de la pantalla (otro monitor, otra resolución). Se muestra ya ubicado.
+  const want = place ? { ...place, ...size } : miniWin.getBounds();
+  const fixed = clampToArea(want, screen.getDisplayMatching(want).workArea);
+  miniWin.setBounds(fixed);
+  miniWin.once('ready-to-show', () => miniWin?.show());
   loadRoute(miniWin, 'mini');
   let saveTimer;
   const saveBounds = () => {
@@ -823,14 +831,23 @@ function openMini() {
     saveTimer = setTimeout(() => {
       if (!miniWin || miniWin.isDestroyed()) return;
       if (miniAnim) return saveBounds();
-      const { x, y, width } = miniWin.getBounds();
-      const patch = { miniBounds: { x, y } };
-      if (settings.data.miniLayout !== 'bar') patch.miniWidth = width;
-      settings.update(patch);
+      saveMiniPlace();
     }, 400);
   };
   miniWin.on('moved', saveBounds);
   miniWin.on('resized', saveBounds);
+  // Minimizado desde la barra de tareas: al restaurarlo vuelve con su tamaño y lugar.
+  let beforeMin = null;
+  miniWin.on('minimize', () => (beforeMin = miniWin.getBounds()));
+  miniWin.on('restore', () => {
+    if (!beforeMin || !miniWin) return;
+    applyMiniConstraints(settings.data.miniLayout);
+    miniWin.setBounds(beforeMin);
+    beforeMin = null;
+  });
+  miniWin.on('close', () => {
+    if (!miniWin.isMinimized()) saveMiniPlace();
+  });
   miniWin.on('closed', () => {
     miniWin = null;
     // «×» del mini: Surco queda en la bandeja (la música sigue); expandir vuelve a la ventana.
@@ -845,9 +862,26 @@ function closeMini() {
   else showMain();
 }
 
+// Guarda dónde quedó el mini (y el ancho de la tarjeta) para la vista actual.
+function saveMiniPlace() {
+  if (!miniWin || miniWin.isDestroyed() || miniWin.isMinimized()) return;
+  const layout = settings.data.miniLayout === 'bar' ? 'bar' : 'card';
+  const { x, y, width } = miniWin.getBounds();
+  const patch = placePatch(settings.data, layout, { x, y });
+  if (layout !== 'bar') patch.miniWidth = width;
+  settings.update(patch);
+}
+
+// «×» del mini: lo mismo que la «×» de la ventana principal (Ajustes › Ventanas).
 let miniToTray = false;
 function miniToTrayClose() {
   if (!miniWin) return;
+  const action = closeAction();
+  if (action === 'minimize') return miniWin.minimize();
+  if (action === 'quit') {
+    quitting = true;
+    return app.quit();
+  }
   miniToTray = true;
   miniWin.close();
 }

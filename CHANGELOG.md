@@ -1,5 +1,13 @@
 # Cambios de Surco
 
+## 0.14.1 — 2026-12-06
+Ventanas más coherentes:
+- **Una sola vista a la vez:** «Abrir Surco» y «Abrir biblioteca» desde la bandeja cierran el mini antes de mostrar la ventana principal (antes quedaban las dos abiertas).
+- **La «×» del mini** está también en la vista Barra y hace lo mismo que la «×» de la ventana principal, según Ajustes › Ventanas › «Al cerrar la ventana»: enviar a la bandeja, minimizar o salir.
+- **El mini recuerda dónde lo dejaste**, por separado en Tarjeta y en Barra, y se abre ahí mismo (solo se acomoda si quedaría fuera de la pantalla). Ya no aparece primero en otro lugar.
+- Minimizado desde la barra de tareas, el mini vuelve con su tamaño y lugar.
+- Los ajustes se guardan en fila: dos cambios seguidos ya no chocan al escribir el archivo.
+
 ## 0.14.0 — 2026-12-05
 - **Íconos de archivo por formato:** con Surco como programa para abrir audio, cada formato tiene su propio ícono en el Explorador, cada uno de un color: MP3 ámbar, FLAC cielo, ALAC lavanda, M4A rosa, AAC coral, OGG menta, OPUS lima, WAV turquesa, AIFF/AIF amarillo, WMA índigo, APE rojo y WV violeta. Desde 48 px llevan el nombre del formato; en la vista Detalles se distinguen por el color. La columna «Tipo» dice, por ejemplo, «Audio FLAC (Surco)».
 - Cada formato se registra con su propio identificador en Windows. Los formatos que ya abrían con Surco siguen funcionando, pero para ver el ícono nuevo hay que volver a elegir Surco una vez en Configuración de Windows (Ajustes › Programa predeterminado avisa cuáles faltan).
