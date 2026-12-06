@@ -165,8 +165,6 @@ input, select { font: inherit; color: var(--text); }
 .mini-foot { padding: 10px 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); display: flex; justify-content: space-between; gap: 10px; font-family: var(--mono); font-size: 10px; color: rgba(240, 242, 244, 0.7); white-space: nowrap; overflow: hidden; }
 .mini-foot span:first-child { color: var(--accent); }
 .mini-barprog { position: absolute; left: 0; bottom: 0; height: 2px; background: #f0f2f4; }
-.traypop { height: 100vh; padding: 14px; display: flex; flex-direction: column; gap: 12px; background: var(--panel); border: 1px solid var(--border); }
-.traybtn { flex: 1; justify-content: center; height: 40px; }
 .linkbtn { background: none; border: 0; padding: 4px 0; color: var(--accent); font-size: 12px; }
 
 .avatar { width: 168px; height: 168px; border-radius: 50%; background: var(--chip); display: flex; align-items: center; justify-content: center; font-size: 52px; font-weight: 700; color: var(--accent); letter-spacing: -0.04em; flex-shrink: 0; overflow: hidden; }

@@ -32,7 +32,6 @@ let watcher;
 let byId = new Map();
 let transcoder;
 let miniWin = null;
-let trayWin = null;
 let tray = null;
 let plays;
 let playlists;
@@ -123,7 +122,7 @@ function send(channel, payload) {
 }
 
 function broadcast(channel, payload) {
-  for (const w of [win, miniWin, trayWin]) if (w && !w.isDestroyed()) w.webContents.send(channel, payload);
+  for (const w of [win, miniWin]) if (w && !w.isDestroyed()) w.webContents.send(channel, payload);
 }
 
 // Resuelve rutas de audio: las de la biblioteca por su id; las demás se leen aparte.
@@ -488,7 +487,7 @@ function registerIpc() {
   ipcMain.on('player:state', (_e, state) => {
     const prev = lastState;
     lastState = state;
-    for (const w of [miniWin, trayWin]) if (w && !w.isDestroyed()) w.webContents.send('player:state', state);
+    for (const w of [miniWin]) if (w && !w.isDestroyed()) w.webContents.send('player:state', state);
     if (!prev || prev.track?.id !== state.track?.id || prev.playing !== state.playing) updateTray();
   });
   // Cola (solo al cambiar): la ventana principal la publica y el mini la muestra.
@@ -620,7 +619,6 @@ function registerIpc() {
     broadcast('settings:changed', settings.data);
     return layout;
   });
-  ipcMain.handle('tray:hide', () => trayWin?.hide());
 
   // --- Reproducciones
   ipcMain.handle('plays:add', (_e, id) => {
@@ -893,7 +891,6 @@ function miniToTrayClose() {
 // Doble clic en el ícono de la bandeja: vuelve la ventana que estaba abierta
 // (la principal o el mini, en su última vista y lugar).
 function restoreLastView() {
-  if (trayWin?.isVisible()) trayWin.hide();
   if (miniWin && !miniWin.isDestroyed()) {
     if (miniWin.isMinimized()) miniWin.restore();
     miniWin.show();
@@ -902,38 +899,6 @@ function restoreLastView() {
   }
   if (lastView === 'mini') return openMini();
   showMain();
-}
-
-function toggleTrayPopup() {
-  if (!trayWin) {
-    trayWin = new BrowserWindow({
-      width: 300,
-      height: 168,
-      show: false,
-      frame: false,
-      resizable: false,
-      skipTaskbar: true,
-      alwaysOnTop: true,
-      backgroundColor: '#15171A',
-      webPreferences: webPreferences()
-    });
-    loadRoute(trayWin, 'tray');
-    trayWin.on('blur', () => trayWin?.hide());
-    trayWin.on('closed', () => (trayWin = null));
-  }
-  if (trayWin.isVisible()) return trayWin.hide();
-  // Se ubica junto al ícono, dentro del área útil (la barra de tareas puede estar en cualquier borde).
-  const tb = tray.getBounds();
-  const area = screen.getDisplayNearestPoint({ x: tb.x, y: tb.y }).workArea;
-  const [w, h] = trayWin.getSize();
-  let x = Math.round(tb.x + tb.width / 2 - w / 2);
-  let y = tb.y > area.y + area.height / 2 ? area.y + area.height - h - 8 : area.y + 8;
-  if (tb.x < area.x) x = area.x + 8; // barra a la izquierda
-  if (tb.x >= area.x + area.width) x = area.x + area.width - w - 8; // barra a la derecha
-  x = Math.max(area.x + 8, Math.min(x, area.x + area.width - w - 8));
-  trayWin.setPosition(x, y);
-  trayWin.show();
-  trayWin.focus();
 }
 
 function updateTray() {
@@ -1027,7 +992,6 @@ async function createWindow() {
   win.on('closed', () => {
     win = null;
     if (miniWin) miniWin.close();
-    if (trayWin) trayWin.close();
   });
   // Si la ventana se cae (falta de memoria, error del motor gráfico), se recarga sola:
   // la cola vuelve en pausa gracias a «Continuar donde quedó». Máximo 3 veces en 5 minutos.
@@ -1131,7 +1095,7 @@ app.whenReady().then(async () => {
     }
     await new Promise((r) => setTimeout(r, 1500));
     const which = process.env.SURCO_SNAPSHOT_WINDOW;
-    const target = which === 'mini' ? miniWin : which === 'tray' ? trayWin : win;
+    const target = which === 'mini' ? miniWin : win;
     const img = await target.webContents.capturePage();
     fs.writeFileSync(process.env.SURCO_SNAPSHOT, img.toPNG());
     app.quit();

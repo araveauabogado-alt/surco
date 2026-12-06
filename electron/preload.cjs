@@ -67,7 +67,6 @@ contextBridge.exposeInMainWorld('surco', {
   miniToTray: () => ipcRenderer.invoke('mini:tray'),
   pinMini: (v) => ipcRenderer.invoke('mini:pin', v),
   miniLayout: (l) => ipcRenderer.invoke('mini:layout', l),
-  hideTray: () => ipcRenderer.invoke('tray:hide'),
 
   // Reproducciones y duplicados
   addPlay: (id) => ipcRenderer.invoke('plays:add', id),

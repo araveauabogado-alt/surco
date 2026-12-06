@@ -28,7 +28,7 @@ export function createMockApi() {
     scan: async () => ({}),
     showInFolder: async () => {},
     onLibrary: noop, engineConnect: () => {}, onLibraryDelta: noop, onCoverMeta: noop, exportBackup: async () => ({ ok: false }), importBackup: async () => ({ ok: false }), openDataFolder: async () => {}, log: () => {}, onScan: noop, onTask: noop, onAccent: noop, onSettings: noop, onState: noop, onCommand: noop, onPlays: noop,
-    publishState: () => {}, command: () => {}, openMini: async () => {}, closeMini: async () => {}, miniToTray: async () => {}, saveAnalysis: async () => ({ ok: false }), pinMini: async () => {}, miniLayout: async () => {}, hideTray: async () => {},
+    publishState: () => {}, command: () => {}, openMini: async () => {}, closeMini: async () => {}, miniToTray: async () => {}, saveAnalysis: async () => ({ ok: false }), pinMini: async () => {}, miniLayout: async () => {},
     addPlay: async () => {}, findDupes: async () => ({ groups: [], errors: [] }), cancelDupes: async () => {}, trash: async () => ({ trashed: 0, failed: [] })
   };
 }
