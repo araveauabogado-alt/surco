@@ -18,7 +18,9 @@ Get-Process ffmpeg -ErrorAction SilentlyContinue | Where-Object { $_.Path -like 
 Start-Sleep -Seconds 1
 if (Test-Path $app) {
   for ($i = 1; $i -le 10; $i++) {
-    try { Remove-Item $app -Recurse -Force; break }
+    # Se vacía la carpeta sin borrarla: otro programa abierto desde Surco puede tenerla como
+    # carpeta de trabajo y Windows no deja quitar la carpeta misma.
+    try { Get-ChildItem -LiteralPath $app -Force | Remove-Item -Recurse -Force; break }
     catch {
       if ($i -eq 10) { throw }
       Write-Host "Esperando a que se liberen archivos ($i)..."
