@@ -174,8 +174,6 @@ export async function readTrack(file, stat, prevId, ctx) {
     bitrate: f.bitrate || null,
     hasEmbeddedCover: !!(c.picture && c.picture.length),
     compilation: !!c.compilation,
-    replayGainTrack: c.replaygain_track_gain?.dB ?? null,
-    replayGainAlbum: c.replaygain_album_gain?.dB ?? null,
     // Etiquetas de orden (lecturas en kana, "Beatles, The"): solo si existen.
     albumSort: c.albumsort || undefined,
     artistSort: c.artistsort || undefined,

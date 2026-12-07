@@ -1,7 +1,7 @@
 {
   "name": "surco",
   "productName": "Surco",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Reproductor y organizador de música local",
   "type": "module",
   "main": "electron/main.js",

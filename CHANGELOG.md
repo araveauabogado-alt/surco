@@ -1,5 +1,9 @@
 # Cambios de Surco
 
+## 0.17.0 — 2026-12-06
+- **Botón derecho del Explorador:** «Reproducir en Surco» y «Agregar a la cola de Surco» en archivos de audio, carpetas y listas .m3u8/.m3u (también con varios elementos seleccionados). Una carpeta suena completa, con sus subcarpetas, en orden de disco y pista; una lista, en su propio orden. «Agregar a la cola» no trae la ventana al frente. En Windows 11 está en «Mostrar más opciones». Se activa con Ajustes › Programa predeterminado (si ya estaba registrado, al abrir Surco) y se quita con «Quitar registro».
+- **Sin ReplayGain:** se quitó la opción de Ajustes, la lectura de esas etiquetas y su fila en Análisis › Resumen. El volumen ya no cambia según la pista.
+
 ## 0.16.0 — 2026-12-06
 - **Logo nuevo** (surco-icon 03, de Antonio): en la barra lateral, Acerca de, la pantalla de inicio, el ícono del programa y del acceso directo, la bandeja y los íconos de colores de cada formato de audio.
 - **Textos revisados:** «Agregar» en vez de «Añadir» en toda la interfaz; la lista vacía ya no menciona Edición masiva (se quitó en la 0.11.0); la cola vacía explica dónde está «Al final de la cola»; Ajustes explica que para salir del todo es clic derecho en el ícono de la bandeja › «Salir».

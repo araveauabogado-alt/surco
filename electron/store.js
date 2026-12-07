@@ -76,7 +76,6 @@ export const DEFAULT_SETTINGS = {
   accentMode: 'auto', // auto (énfasis de Windows) | menta | ambar | lavanda | cielo | custom
   accentHex: '',
   volume: 0.8,
-  replayGain: 'off',
   crossfade: false, // fundido automático entre temas (antes: segundos; > 0 = encendido)
   fadeAlwaysLists: [], // listas que funden siempre, aunque las pistas sean del mismo álbum
   genreRules: { canon: {}, detach: {}, merge: {}, ok: {} }, // Análisis › Géneros: decisiones (nunca se escriben en los archivos)

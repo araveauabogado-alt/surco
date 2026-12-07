@@ -112,13 +112,6 @@ export default function Settings({ api, settings, saveSettings, setSettings, acc
       <section>
         <h2>Reproducción</h2>
         <div className="chips" style={{ alignItems: 'center' }}>
-          <span className="dim">ReplayGain:</span>
-          {[['off', 'Desactivado'], ['track', 'Por pista'], ['album', 'Por álbum']].map(([k, l]) => (
-            <button key={k} className={`chip ${settings.replayGain === k ? 'on' : ''}`} onClick={() => saveSettings({ replayGain: k })}>{l}</button>
-          ))}
-        </div>
-        <span className="note">Usa las etiquetas REPLAYGAIN de tus archivos para igualar el volumen entre pistas o álbumes.</span>
-        <div className="chips" style={{ alignItems: 'center', marginTop: 12 }}>
           <span className="dim">Fundido entre temas:</span>
           {[[false, 'Apagado'], [true, 'Encendido']].map(([k, l]) => (
             <button key={l} className={`chip ${(settings.crossfade === true || Number(settings.crossfade) > 0) === k ? 'on' : ''}`} onClick={() => saveSettings({ crossfade: k })}>{l}</button>
@@ -211,7 +204,7 @@ function DefaultApp({ api, registered }) {
           Para ver el ícono de color de cada formato, vuelve a elegir Surco en Windows para: {st.legacy.join(', ')}. Windows no deja que Surco lo cambie solo.
         </span>
       )}
-      <span className="note">Windows no deja que un programa se ponga predeterminado solo: Surco se registra para tu usuario y tú lo eliges. Al abrir archivos que no están en la biblioteca, se reproducen sin agregarlos.</span>
+      <span className="note">Windows no deja que un programa se ponga predeterminado solo: Surco se registra para tu usuario y tú lo eliges. Al abrir archivos que no están en la biblioteca, se reproducen sin agregarlos. Registrado, el botón derecho en archivos de audio, carpetas y listas .m3u8 ofrece «Reproducir en Surco» y «Agregar a la cola de Surco» (en Windows 11, en «Mostrar más opciones»).</span>
       {msg && <span className="note" role="status">{msg}</span>}
     </section>
   );

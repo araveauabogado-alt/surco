@@ -161,12 +161,17 @@ export default function App({ api, boot }) {
     player.setFadeAlways(fadeAlwaysOn);
   }, [fadeAlwaysOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Abrir archivos desde el Explorador: se reproducen en una cola nueva.
+  // Abrir desde el Explorador (doble clic o «Reproducir en Surco»): cola nueva.
+  // «Agregar a la cola de Surco» (mode 'enqueue'): al final de la cola actual.
   const openFiles = useRef(null);
-  openFiles.current = ({ ids, tracks: ext }) => {
+  openFiles.current = ({ ids, tracks: ext, mode }) => {
     if (ext?.length) setExtTracks((prev) => new Map([...prev, ...ext.map((t) => [t.id, t])]));
     // Se espera un ciclo para que tracksById ya incluya las pistas nuevas.
-    setTimeout(() => ids?.length && playerRef.current.playList(ids, 0), 0);
+    setTimeout(() => {
+      if (!ids?.length) return;
+      if (mode === 'enqueue') playerRef.current.enqueue(ids, 'end');
+      else playerRef.current.playList(ids, 0);
+    }, 0);
   };
   const playerRef = useRef(player);
   playerRef.current = player;

@@ -14,7 +14,9 @@ import { Transcoder, needsTranscode } from './transcode.js';
 import { Plays } from './plays.js';
 import { Playlists, pathKey, readM3u, toM3u8 } from './playlists.js';
 import { clampToArea, miniCloseAction, placePatch, savedPlace } from './miniplace.js';
-import { audioArgs, register as registerDefaults, status as defaultsStatus, unregister as unregisterDefaults } from './defaults.js';
+import { parseArgs, expandPaths } from './openargs.js';
+import { walk } from './reader.js'; // carpetas abiertas desde el Explorador
+import { register as registerDefaults, status as defaultsStatus, unregister as unregisterDefaults } from './defaults.js';
 import { readTrack, sha1 } from './reader.js';
 import { startUpdater } from './updater.js';
 
@@ -59,6 +61,9 @@ const extTracks = new Map();
 let pendingOpen = null; // archivos recibidos antes de que la ventana esté lista
 let openBuffer = [];
 let openTimer = null;
+let openMode = 'play';
+let libReady;
+const libReadyP = new Promise((r) => (libReady = r));
 let lastState = null;
 let quitting = false;
 let thumbs;
@@ -157,20 +162,32 @@ async function resolveOpen(paths) {
 
 // Junta los archivos que llegan casi juntos (Windows abre una instancia por archivo
 // al elegir varios) y los manda en una sola cola.
-function queueOpen(paths) {
+function queueOpen(paths, mode = 'play') {
   if (!paths.length) return;
+  if (!openBuffer.length) openMode = mode;
   openBuffer.push(...paths);
   clearTimeout(openTimer);
   openTimer = setTimeout(async () => {
-    const list = [...new Set(openBuffer)];
+    const batch = [...new Set(openBuffer)];
+    const mode = openMode;
     openBuffer = [];
-    const res = await resolveOpen(list);
+    await libReadyP; // al arrancar, espera la biblioteca (los archivos llegan antes)
+    const res = await resolveOpen(await expandOpen(batch));
     if (!res.ids.length) return;
+    res.mode = mode;
     if (win && !win.isDestroyed() && win.webContents.getURL()) {
       send('covers:meta', library.coverMeta());
       send('files:open', res);
+    } else if (pendingOpen?.ids?.length) {
+      // Todavía no hay ventana: se suma a lo que ya esperaba.
+      pendingOpen = { ids: [...pendingOpen.ids, ...res.ids], tracks: [...(pendingOpen.tracks || []), ...res.tracks], mode: pendingOpen.mode };
     } else pendingOpen = res;
-  }, 300);
+  }, 500);
+}
+
+// Carpetas y listas (.m3u8/.m3u) se convierten en sus pistas, en orden de álbum.
+function expandOpen(paths) {
+  return expandPaths(paths, { isAudio, walk, readM3u, trackOf: (p) => library?.tracks.get(p) || null });
 }
 
 function reindex() {
@@ -1023,9 +1040,10 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 else
   app.on('second-instance', (_e, argv) => {
-    const files = audioArgs(argv.slice(1), isAudio);
-    if (!files.length || !miniWin) showMain(); // con el mini abierto, solo se reproduce
-    queueOpen(files);
+    const { mode, paths } = parseArgs(argv.slice(1));
+    // Con el mini abierto, solo se reproduce; «Agregar a la cola» no trae la ventana al frente.
+    if (!paths.length || (!miniWin && mode !== 'enqueue')) showMain();
+    queueOpen(paths, mode);
   });
 
 function takePending() {
@@ -1040,6 +1058,8 @@ app.whenReady().then(async () => {
   const dataDir = app.getPath('userData');
   const backupsDir = path.join(dataDir, 'backups');
   log = new Logger(path.join(dataDir, 'logs'));
+  const start = parseArgs(process.argv.slice(app.isPackaged ? 1 : 2));
+  queueOpen(start.paths, 'play'); // al abrir Surco, siempre se reproduce
   log.info(`Surco ${app.getVersion()} iniciando (Electron ${process.versions.electron}, ${process.platform})`);
   process.on('uncaughtException', (e) => log.error('Excepción no controlada:', e));
   process.on('unhandledRejection', (e) => log.error('Promesa rechazada sin manejar:', e));
@@ -1060,8 +1080,8 @@ app.whenReady().then(async () => {
   registerProtocol();
   registerIpc();
   // Archivos con los que se abrió Surco (doble clic en el Explorador).
-  const startFiles = audioArgs(process.argv.slice(app.isPackaged ? 1 : 2), isAudio);
-  if (startFiles.length) pendingOpen = await resolveOpen(startFiles);
+  // (Pasan por queueOpen junto con los que lleguen de otras instancias mientras arranca.)
+  libReady();
   // Si Surco está registrado para abrir audio, se actualiza la ruta del programa
   // (por si se movió o se reinstaló en otra carpeta).
   if (app.isPackaged && settings.data.defaultRegistered) registerDefaults(process.execPath).catch((e) => log.warn('re-registro', e));

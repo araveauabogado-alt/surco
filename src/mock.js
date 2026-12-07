@@ -18,7 +18,7 @@ export function createMockApi() {
       format: codec === 'MP3' ? 'MP3 320' : `${codec} ${bits}/${sr / 1000}`, size: 30e6, mtime: Date.now() - ai * 1e7, coverId: null
     }))
   );
-  let settings = { folders: ['C:\\Users\\demo\\Música'], theme: 'dark', volume: 0.8, replayGain: 'off' };
+  let settings = { folders: ['C:\\Users\\demo\\Música'], theme: 'dark', volume: 0.8 };
   const noop = () => () => {};
   return {
     init: async () => ({ settings, tracks, accent: '#0067C0', platform: 'web', plays: {}, state: null }),

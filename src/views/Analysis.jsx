@@ -8,8 +8,7 @@ const FIELDS = [
   ['year', 'Año', (t) => !!t.year],
   ['genre', 'Género', (t) => !!t.genre],
   ['albumArtist', 'Artista del álbum', (t) => !!t.albumArtist],
-  ['trackNo', 'N.º de pista', (t) => !!t.trackNo],
-  ['rg', 'ReplayGain', (t) => t.replayGainTrack != null || t.replayGainAlbum != null]
+  ['trackNo', 'N.º de pista', (t) => !!t.trackNo]
 ];
 
 const pct = (n, d) => (d ? Math.round((n / d) * 1000) / 10 : 100);

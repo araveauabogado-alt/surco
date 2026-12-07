@@ -69,18 +69,9 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
   const onPlayedRef = useRef(onPlayed);
   onPlayedRef.current = onPlayed;
 
-  const gainFor = useCallback(
-    (t) => {
-      const mode = settings.replayGain;
-      const db = mode === 'album' ? t?.replayGainAlbum ?? t?.replayGainTrack : mode === 'track' ? t?.replayGainTrack : null;
-      return db == null ? 1 : Math.min(1, Math.pow(10, db / 20));
-    },
-    [settings.replayGain]
-  );
-
   useEffect(() => {
-    engine.ready.then(() => engine.setVolume(Math.max(0, Math.min(1, volume * gainFor(current)))));
-  }, [volume, current, gainFor, engine]);
+    engine.ready.then(() => engine.setVolume(Math.max(0, Math.min(1, volume))));
+  }, [volume, engine]);
 
   useEffect(() => {
     engine.ready.then(() => engine.setEq(settings.eq));

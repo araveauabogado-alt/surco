@@ -30,6 +30,12 @@ const typeName = (ext) => {
 // Carpeta de íconos del programa instalado: <Surco>\resources\fileicons.
 export const defaultIconDir = (exe) => path.win32.join(path.win32.dirname(exe), 'resources', 'fileicons');
 
+const LIST_EXTS = ['.m3u', '.m3u8'];
+export const MENU = [
+  ['Surco.Play', 'Reproducir en Surco', '--play'],
+  ['Surco.Enqueue', 'Agregar a la cola de Surco', '--enqueue']
+];
+
 const q = (s) => `"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 // Contenido del .reg para registrar (o quitar, con remove=true).
@@ -55,6 +61,21 @@ export function regFile(exe, { remove = false, iconDir = defaultIconDir(exe) } =
     L.push(`"FriendlyAppName"=${q('Surco')}`);
     L.push(`[${C}\\Applications\\Surco.exe\\shell\\open\\command]`, `@=${q(open)}`);
     L.push(`[${C}\\Applications\\Surco.exe\\SupportedTypes]`, ...EXTS.map((e) => `${q(e)}=""`));
+  }
+  L.push('');
+  // Menú del botón derecho: en cada formato de audio, en las listas y en las carpetas,
+  // aunque Surco no sea el programa predeterminado. Varios elementos a la vez: Windows
+  // abre una instancia por elemento y Surco los junta (MultiSelectModel=Player, sin límite de 15).
+  for (const base of [...[...EXTS, ...LIST_EXTS].map((e) => `${C}\\SystemFileAssociations\\${e}`), `${C}\\Directory`]) {
+    for (const [id, label, flag] of MENU) {
+      key(`${base}\\shell\\${id}`);
+      if (!remove) {
+        val('@', label);
+        val('Icon', `${exe},0`);
+        val('MultiSelectModel', 'Player');
+        L.push(`[${base}\\shell\\${id}\\command]`, `@=${q(`"${exe}" ${flag} "%1"`)}`);
+      }
+    }
   }
   L.push('');
   for (const e of EXTS) {
