@@ -106,7 +106,7 @@ export default function Playlists({ api, player, playlists, tracksById, coverMet
               </div>
               <div className="pl-actions">
                 <button className="btn solid small" onClick={() => player.playList(listRows.map((r) => r.id), 0, list.id)} disabled={!listRows.length}><Play size={14} /> Reproducir</button>
-                <button className="btn small" onClick={() => { player.setShuffle(true); player.playList(listRows.map((r) => r.id), Math.floor(Math.random() * listRows.length), list.id); }} disabled={!listRows.length}><Shuffle /> Aleatorio</button>
+                <button className="btn small" onClick={() => player.playList(listRows.map((r) => r.id), Math.floor(Math.random() * listRows.length), list.id, { shuffle: true })} disabled={!listRows.length}><Shuffle /> Aleatorio</button>
                 <button className="btn small" onClick={() => player.enqueue(listRows.map((r) => r.id), 'end')} disabled={!listRows.length}>A la cola</button>
                 <FadeAlways list={list} settings={settings} saveSettings={saveSettings} />
                 <button className="btn small" onClick={() => setNaming('rename')}>Renombrar</button>

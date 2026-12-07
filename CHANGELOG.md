@@ -1,5 +1,10 @@
 # Cambios de Surco
 
+## 0.17.1 — 2026-12-06
+- **«Aleatorio» de las listas corregido:** la primera vez solo empezaba en una canción al azar y seguía la lista en orden. Ahora mezcla siempre toda la lista.
+- **Botón Aleatorio de la barra:** al encenderlo mezcla lo que sigue en la cola (la canción actual no se corta); al apagarlo la cola vuelve al orden original de la lista o el álbum y sigue desde la canción actual. Antes solo valía para la próxima vez que se reprodujera algo.
+- **Fundido en aleatorio:** dos canciones del mismo álbum que no van seguidas en el disco ahora se funden; solo la pista siguiente del disco sigue sin corte.
+
 ## 0.17.0 — 2026-12-06
 - **Botón derecho del Explorador:** «Reproducir en Surco» y «Agregar a la cola de Surco» en archivos de audio, carpetas y listas .m3u8/.m3u (también con varios elementos seleccionados). Una carpeta suena completa, con sus subcarpetas, en orden de disco y pista; una lista, en su propio orden. «Agregar a la cola» no trae la ventana al frente. En Windows 11 está en «Mostrar más opciones». Se activa con Ajustes › Programa predeterminado (si ya estaba registrado, al abrir Surco) y se quita con «Quitar registro».
 - **Sin ReplayGain:** se quitó la opción de Ajustes, la lectura de esas etiquetas y su fila en Análisis › Resumen. El volumen ya no cambia según la pista.

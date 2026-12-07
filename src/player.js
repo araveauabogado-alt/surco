@@ -9,7 +9,9 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [volume, setVolumeState] = useState(settings.volume ?? 0.8);
-  const [shuffle, setShuffle] = useState(false);
+  const [shuffle, setShuffleState] = useState(false);
+  // Orden original de la cola mientras está en aleatorio (para volver a él al apagarlo).
+  const orig = useRef(null);
   const [repeat, setRepeat] = useState('off'); // off | all | one
   const [error, setError] = useState(null);
   const [source, setSource] = useState(null); // lista de la que viene la cola (id) o null
@@ -103,12 +105,19 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
   );
 
   // `from`: id de la lista guardada que se reproduce (para «fundir siempre»).
+  // `opts.shuffle`: fuerza aleatorio encendido o apagado (botón «Aleatorio» de las listas).
   const playList = useCallback(
-    (ids, start = 0, from = null) => {
+    (ids, start = 0, from = null, opts = {}) => {
       setSource(from);
       let q = [...ids];
       let i = start;
-      if (state.current.shuffle) {
+      const sh = opts.shuffle ?? state.current.shuffle;
+      if (sh !== state.current.shuffle) {
+        state.current = { ...state.current, shuffle: sh };
+        setShuffleState(sh);
+      }
+      orig.current = sh ? [...ids] : null;
+      if (sh) {
         const first = q[start];
         q = shuffled(q.filter((_, k) => k !== start));
         q.unshift(first);
@@ -160,7 +169,8 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
       const r = ['off', 'all', 'one'].includes(s.repeat) ? s.repeat : 'off';
       setSource(typeof s.source === 'string' ? s.source : null);
       state.current = { ...state.current, queue: q, index: i, shuffle: sh, repeat: r };
-      setShuffle(sh);
+      orig.current = null; // el orden original no se guarda entre sesiones
+      setShuffleState(sh);
       setRepeat(r);
       setQueue(q);
       setIndex(i);
@@ -171,6 +181,29 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
     },
     [load]
   );
+
+  // Aleatorio encendido: lo que sigue se mezcla (la actual y lo ya escuchado no se mueven).
+  // Apagado: la cola vuelve a su orden original y sigue desde la canción actual.
+  const setShuffle = useCallback((on) => {
+    const { queue: q, index: i, shuffle: was } = state.current;
+    on = !!on;
+    if (on === was) return;
+    let nq = q;
+    let ni = i;
+    if (on) {
+      orig.current = [...q];
+      if (i >= 0) nq = [...q.slice(0, i + 1), ...shuffled(q.slice(i + 1))];
+      else nq = shuffled(q);
+    } else if (orig.current) {
+      nq = restoreOrder(orig.current, q);
+      ni = q[i] == null ? -1 : nq.indexOf(q[i]);
+      orig.current = null;
+    }
+    state.current = { ...state.current, queue: nq, index: ni, shuffle: on };
+    setShuffleState(on);
+    setQueue(nq);
+    setIndex(ni);
+  }, []);
 
   // --- Edición de la cola (ventana principal y mini).
   const setQ = (q, i) => {
@@ -238,6 +271,11 @@ export function usePlayer(tracksById, settings, saveSettings, onPlayed = () => {
       if (!ids?.length) return;
       if (!q.length || i < 0) return playList(ids, 0);
       const nq = where === 'next' ? [...q.slice(0, i + 1), ...ids, ...q.slice(i + 1)] : [...q, ...ids];
+      if (orig.current) {
+        // En el orden original, «a continuación» queda después de la canción actual.
+        const k = where === 'next' ? orig.current.indexOf(q[i]) : -1;
+        orig.current = k >= 0 ? [...orig.current.slice(0, k + 1), ...ids, ...orig.current.slice(k + 1)] : [...orig.current, ...ids];
+      }
       setQ(nq, i);
     },
     [playList]
@@ -316,3 +354,21 @@ function shuffled(a) {
   }
   return r;
 }
+
+// Al apagar aleatorio: el orden original, sin las que se quitaron de la cola y con las que
+// se agregaron después al final. Respeta las repeticiones (una canción dos veces en la cola).
+export function restoreOrder(orig, q) {
+  const left = new Map();
+  for (const id of q) left.set(id, (left.get(id) || 0) + 1);
+  const out = [];
+  const take = (id) => {
+    if (!left.get(id)) return;
+    left.set(id, left.get(id) - 1);
+    out.push(id);
+  };
+  orig.forEach(take);
+  q.forEach(take);
+  return out;
+}
+
+export { shuffled };

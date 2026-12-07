@@ -282,7 +282,7 @@ export class Engine {
   // ¿Se funde entre estas dos pistas?
   fadeWith(a, b) {
     if (!(this.fadeSec > 0) || !a || !b) return false;
-    if (!this.fadeAlways && albumKey(a) === albumKey(b)) return false;
+    if (!this.fadeAlways && albumKey(a) === albumKey(b) && followsOnAlbum(a, b)) return false;
     return true;
   }
 
@@ -503,4 +503,15 @@ export class Engine {
     this.filters.forEach((f, i) => f.gain.setTargetAtTime(on ? eq.gains?.[i] || 0 : 0, t, 0.02));
   }
 
+}
+
+// ¿b es la pista que sigue a «a» en el disco? (en aleatorio, dos del mismo álbum que no
+// van seguidas sí se funden). Sin números de pista, se asume que siguen (sin corte).
+export function followsOnAlbum(a, b) {
+  const an = Number(a.trackNo) || 0;
+  const bn = Number(b.trackNo) || 0;
+  if (!an || !bn) return true;
+  const ad = Number(a.discNo) || 1;
+  const bd = Number(b.discNo) || 1;
+  return (bd === ad && bn === an + 1) || (bd === ad + 1 && bn === 1);
 }
