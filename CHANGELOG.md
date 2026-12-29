@@ -1,7 +1,10 @@
 # Cambios de Surco
 
+## 0.17.3 — 2026-12-29
+- **«Can’t Hold Us» corregido:** algunos MP3 traen los textos de la etiqueta moderna (ID3v2) con un pequeño defecto; Surco los descartaba y usaba la etiqueta antigua (ID3v1), que corta los textos a 30 caracteres y no guarda bien ’ ni el japonés. Ahora se leen de la etiqueta moderna. Al abrir se vuelve a leer toda la biblioteca una vez, en segundo plano; los archivos de música no se modifican.
+
 ## 0.17.2 — 2026-12-29
-- **Caracteres rotos corregidos:** el apóstrofo de «Can’t Hold Us» y otros signos (comillas “ ”, rayas – —, puntos suspensivos …) se veían como un cuadro cuando la etiqueta venía en la codificación antigua de Windows. Ahora se muestran bien en título, artista, artista del álbum, álbum y género. Al abrir Surco se vuelven a leer solo las pistas afectadas; los archivos de música no se modifican.
+- **Caracteres rotos corregidos:** el apóstrofo de «Can’t Hold Us» y otros signos (comillas “ ”, rayas – —, puntos suspensivos …) se veían como un cuadro cuando la etiqueta venía en la codificación antigua de Windows. Ahora se muestran bien en título, artista, artista del álbum, álbum y género. Los archivos de música no se modifican.
 
 ## 0.17.1 — 2026-12-06
 - **«Aleatorio» de las listas corregido:** la primera vez solo empezaba en una canción al azar y seguía la lista en orden. Ahora mezcla siempre toda la lista.

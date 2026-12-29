@@ -28,7 +28,7 @@ function mp3(frames) {
   return Buffer.concat([Buffer.from('ID3\x03\0\0', 'latin1'), Buffer.from([(n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127]), body, audio]);
 }
 
-test('Biblioteca: lee bien las etiquetas y relee solo las pistas guardadas con el error', async () => {
+test('Biblioteca: lee bien las etiquetas y relee lo guardado por una versión anterior', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'surco-ctl-'));
   try {
     const music = path.join(dir, '音楽');
@@ -45,6 +45,7 @@ test('Biblioteca: lee bien las etiquetas y relee solo las pistas guardadas con e
 
     // Caché de una versión anterior, con el carácter roto.
     t.title = 'Can\u0092t Hold Us';
+    t.rv = 5;
     const id = t.id;
     assert.equal((await lib.scan([music])).changed, 1);
     assert.equal(lib.tracks.get(bad).title, 'Can’t Hold Us');

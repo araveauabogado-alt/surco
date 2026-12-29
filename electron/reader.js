@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { parseFile } from 'music-metadata';
 import { fixControls } from './textkey.js';
+import { repairMeta } from './id3fix.js';
 
 export const AUDIO_EXT = new Set(['.flac', '.mp3', '.m4a', '.aac', '.ogg', '.opus', '.wav', '.aiff', '.aif', '.wma', '.ape', '.wv', '.alac']);
 const FOLDER_COVERS = ['cover', 'folder', 'front', 'album', 'albumart'];
@@ -20,7 +21,7 @@ export const isAudio = (p) => AUDIO_EXT.has(path.extname(p).toLowerCase());
 export const VARIOUS = 'Varios artistas';
 // Versión de lectura: las pistas leídas con una versión anterior se vuelven a leer
 // en el próximo escaneo (sin vaciar la biblioteca mientras tanto).
-export const READ_VERSION = 5; // 3: etiquetas de orden. 4: revisar carátulas cambiadas por fuera (Mp3tag, cover.jpg). 5: todos los géneros, no solo el primero
+export const READ_VERSION = 6; // 3: etiquetas de orden. 4: revisar carátulas cambiadas por fuera (Mp3tag, cover.jpg). 5: todos los géneros, no solo el primero. 6: textos ID3v2 en UTF-16 de largo impar y caracteres de Windows-1252
 
 // Une artistas según la norma: "A", "A & B", "A, B & C".
 export function joinArtists(list) {
@@ -148,13 +149,11 @@ async function updateCover(coverId, file, stat, pic, ctx) {
 
 // Campos de texto que salen de las etiquetas.
 const TEXT_FIELDS = ['title', 'artist', 'albumArtist', 'album', 'genre', 'albumSort', 'artistSort', 'albumArtistSort'];
-// Pista leída antes de corregir los caracteres rotos: solo esas se vuelven a leer (sin
-// subir READ_VERSION, que obligaría a releer toda la biblioteca).
-export const needsTextFix = (t) => TEXT_FIELDS.some((k) => t[k] && fixControls(t[k]) !== t[k]);
 
 // ctx: { covers: {id: ruta}, coverRev: {id: número}, coverDir }
 export async function readTrack(file, stat, prevId, ctx) {
-  const meta = await parseFile(file, { duration: true, skipCovers: false });
+  const options = { duration: true, skipCovers: false };
+  const meta = await repairMeta(file, await parseFile(file, options), options);
   const c = meta.common;
   const f = meta.format;
   const t = {
