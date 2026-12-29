@@ -1,5 +1,8 @@
 # Cambios de Surco
 
+## 0.17.2 — 2026-12-29
+- **Caracteres rotos corregidos:** el apóstrofo de «Can’t Hold Us» y otros signos (comillas “ ”, rayas – —, puntos suspensivos …) se veían como un cuadro cuando la etiqueta venía en la codificación antigua de Windows. Ahora se muestran bien en título, artista, artista del álbum, álbum y género. Al abrir Surco se vuelven a leer solo las pistas afectadas; los archivos de música no se modifican.
+
 ## 0.17.1 — 2026-12-06
 - **«Aleatorio» de las listas corregido:** la primera vez solo empezaba en una canción al azar y seguía la lista en orden. Ahora mezcla siempre toda la lista.
 - **Botón Aleatorio de la barra:** al encenderlo mezcla lo que sigue en la cola (la canción actual no se corta); al apagarlo la cola vuelve al orden original de la lista o el álbum y sigue desde la canción actual. Antes solo valía para la próxima vez que se reprodujera algo.

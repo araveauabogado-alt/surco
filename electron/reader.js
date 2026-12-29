@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { parseFile } from 'music-metadata';
+import { fixControls } from './textkey.js';
 
 export const AUDIO_EXT = new Set(['.flac', '.mp3', '.m4a', '.aac', '.ogg', '.opus', '.wav', '.aiff', '.aif', '.wma', '.ape', '.wv', '.alac']);
 const FOLDER_COVERS = ['cover', 'folder', 'front', 'album', 'albumart'];
@@ -145,6 +146,12 @@ async function updateCover(coverId, file, stat, pic, ctx) {
   ctx.coverRev[coverId] = Math.max(Date.now(), rev + 1);
 }
 
+// Campos de texto que salen de las etiquetas.
+const TEXT_FIELDS = ['title', 'artist', 'albumArtist', 'album', 'genre', 'albumSort', 'artistSort', 'albumArtistSort'];
+// Pista leída antes de corregir los caracteres rotos: solo esas se vuelven a leer (sin
+// subir READ_VERSION, que obligaría a releer toda la biblioteca).
+export const needsTextFix = (t) => TEXT_FIELDS.some((k) => t[k] && fixControls(t[k]) !== t[k]);
+
 // ctx: { covers: {id: ruta}, coverRev: {id: número}, coverDir }
 export async function readTrack(file, stat, prevId, ctx) {
   const meta = await parseFile(file, { duration: true, skipCovers: false });
@@ -179,6 +186,7 @@ export async function readTrack(file, stat, prevId, ctx) {
     artistSort: c.artistsort || undefined,
     albumArtistSort: c.albumartistsort || undefined
   };
+  for (const k of TEXT_FIELDS) t[k] = fixControls(t[k]);
   t.format = fmtLabel(t);
   t.codecLabel = t.format.split(' ')[0];
   const coverId = sha1(albumKey(t));

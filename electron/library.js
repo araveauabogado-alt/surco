@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import fss from 'node:fs';
 import path from 'node:path';
 import { readJsonSafe } from './store.js';
-import { READ_VERSION, joinArtists, scanFiles, readTrack, isAudio as _isAudio, albumKey as _albumKey, albumArtistOf as _albumArtistOf, VARIOUS as _VARIOUS, sha1 as _sha1, AUDIO_EXT as _AUDIO_EXT } from './reader.js';
+import { READ_VERSION, needsTextFix, joinArtists, scanFiles, readTrack, isAudio as _isAudio, albumKey as _albumKey, albumArtistOf as _albumArtistOf, VARIOUS as _VARIOUS, sha1 as _sha1, AUDIO_EXT as _AUDIO_EXT } from './reader.js';
 
 export const isAudio = _isAudio;
 export const albumKey = _albumKey;
@@ -136,7 +136,7 @@ export class Library {
   async scan(roots, onProgress = () => {}, runner = inProcessRunner) {
     const job = {
       roots,
-      known: [...this.tracks.values()].map((t) => [t.path, t.rv === READ_VERSION ? t.mtime : -1, t.size, t.id, t.coverId]),
+      known: [...this.tracks.values()].map((t) => [t.path, t.rv === READ_VERSION && !needsTextFix(t) ? t.mtime : -1, t.size, t.id, t.coverId]),
       prevIds: [...this.prevIds.entries()],
       covers: this.covers,
       coverRev: this.coverRev,
